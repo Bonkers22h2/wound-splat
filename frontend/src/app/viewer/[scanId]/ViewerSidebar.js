@@ -1,26 +1,11 @@
 'use client'
+import Link from 'next/link'
 import { scanUrls } from '@/lib/api'
 import { COLORS } from '@/lib/theme'
 
-const toggleButtonStyle = (active, busy) => ({
-  display: 'block',
-  width: '100%',
-  background: active ? COLORS.primary : 'white',
-  color: active ? 'white' : COLORS.primary,
-  padding: '11px 12px',
-  borderRadius: '7px',
-  textAlign: 'center',
-  fontWeight: 600,
-  fontSize: '14px',
-  marginBottom: '8px',
-  border: `1px solid ${COLORS.primary}`,
-  cursor: busy ? 'wait' : 'pointer',
-  opacity: busy ? 0.7 : 1,
-})
-
 function MeasurementsList({ measurements }) {
   const calibrated = measurements.scale_calibrated
-  const display = (value, unit) => calibrated && value != null ? `${value} ${unit}` : 'Unavailable'
+  const display = (value, unit) => (calibrated && value != null ? `${value} ${unit}` : 'Unavailable')
   const rows = [
     { label: 'Surface Area', value: display(measurements.surface_area_cm2, 'cm²') },
     { label: 'Volume', value: display(measurements.volume_cm3, 'cm³') },
@@ -29,35 +14,39 @@ function MeasurementsList({ measurements }) {
     { label: 'Height', value: display(measurements.height_cm, 'cm') },
   ]
   return (
-    <div style={{ marginBottom: '1.5rem' }}>
-      <p style={{ fontSize: '11px', fontWeight: 700, color: COLORS.primary, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '0.75rem' }}>
+    <div style={{ marginBottom: '20px' }}>
+      <p className="eyebrow" style={{ marginBottom: '10px' }}>
         Measurements
       </p>
       {rows.map(row => (
-        <div key={row.label} style={{
-          display: 'flex', justifyContent: 'space-between',
-          padding: '8px 0', borderBottom: '1px solid #f3f4f6', fontSize: '13px',
-        }}>
-          <span style={{ color: COLORS.textMuted }}>{row.label}</span>
-          <span style={{ fontWeight: 600 }}>{row.value}</span>
+        <div
+          key={row.label}
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            padding: '8px 0',
+            borderBottom: `1px solid ${COLORS.border}`,
+            fontSize: '13px',
+          }}
+        >
+          <span style={{ color: COLORS.text }}>{row.label}</span>
+          <span className="tabular" style={{ fontWeight: 700, color: COLORS.heading }}>{row.value}</span>
         </div>
       ))}
-      <p style={{
-        marginTop: '0.6rem', fontSize: '12px', borderRadius: '6px', padding: '6px 10px',
-        background: calibrated ? '#f0fdf4' : '#fffbeb',
-        color: calibrated ? '#166534' : '#92400e',
-        border: `1px solid ${calibrated ? '#bbf7d0' : '#fde68a'}`,
-      }}>
+      <div
+        className={`notice ${calibrated ? 'notice-success' : 'notice-warning'}`}
+        style={{ marginTop: '10px', padding: '9px 11px', fontSize: '12px' }}
+      >
         {calibrated
-          ? 'Scale calibrated from the size reference in the video'
-          : 'Physical sizes are unavailable without a known scale. Include the matching coin or a bank card when filming.'}
-      </p>
-      <p style={{ fontSize: '12px', color: COLORS.textMuted }}>
+          ? 'Scale calibrated from the size reference in the video.'
+          : 'Physical sizes are unavailable without a known scale. Include a matching coin or bank card when filming.'}
+      </div>
+      <p className="helper" style={{ marginTop: '8px' }}>
         {measurements.measurement_status === 'boundary_review_required'
           ? 'Measurements withheld: the wound boundary needs review.'
           : ['auto', 'surface'].includes(measurements.measurement_mode)
-          ? 'Experimental measurement method. Accuracy has not been validated.'
-          : 'Scale calibration does not establish measurement accuracy.'}
+            ? 'Experimental measurement method. Accuracy has not been validated.'
+            : 'Scale calibration does not establish clinical measurement accuracy.'}
       </p>
     </div>
   )
@@ -67,15 +56,23 @@ function ReconstructionQuality({ measurements }) {
   const hasFrameCounts =
     measurements.frames_registered != null && measurements.frames_extracted != null
   return (
-    <div style={{ marginBottom: '1.5rem' }}>
-      <p style={{ fontSize: '11px', fontWeight: 700, color: COLORS.primary, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '0.75rem' }}>
+    <div style={{ marginBottom: '20px' }}>
+      <p className="eyebrow" style={{ marginBottom: '10px' }}>
         Reconstruction Quality
       </p>
-      <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px', padding: '12px', textAlign: 'center' }}>
-        <p style={{ fontSize: '28px', fontWeight: 700, color: COLORS.primary }}>
+      <div
+        style={{
+          background: COLORS.primaryPale,
+          border: `1px solid ${COLORS.border}`,
+          borderRadius: '10px',
+          padding: '14px',
+          textAlign: 'center',
+        }}
+      >
+        <p className="tabular" style={{ fontSize: '28px', fontWeight: 750, color: COLORS.primary }}>
           {measurements.registration_rate != null ? `${measurements.registration_rate}%` : 'N/A'}
         </p>
-        <p style={{ fontSize: '12px', color: COLORS.textMuted }}>
+        <p className="helper" style={{ marginTop: '4px' }}>
           {hasFrameCounts
             ? `${measurements.frames_registered} of ${measurements.frames_extracted} frames used`
             : 'Frame registration rate'}
@@ -100,13 +97,10 @@ export default function ViewerSidebar({
   onToggleFullScene,
 }) {
   return (
-    <div style={{
-      width: '320px', background: 'white', borderLeft: `1px solid ${COLORS.border}`,
-      padding: '22px', overflowY: 'auto',
-    }}>
-      <h2 style={{ fontWeight: 700, fontSize: '16px', marginBottom: '0.5rem' }}>3D Wound View</h2>
-      <p style={{ color: COLORS.textMuted, fontSize: '13px', marginBottom: '1.5rem' }}>
-        Scan ID: {scanId?.slice(0, 8)}...
+    <aside className="viewer-panel">
+      <h2 style={{ fontWeight: 750, fontSize: '17px', marginBottom: '4px' }}>3D Wound View</h2>
+      <p className="helper" style={{ marginBottom: '18px' }}>
+        Scan ID: <span className="mono-code">{scanId?.slice(0, 8)}…</span>
       </p>
 
       {measurements && (
@@ -116,59 +110,46 @@ export default function ViewerSidebar({
         </>
       )}
 
-      <button
-        onClick={onToggleSplat}
-        disabled={splatLoading}
-        style={toggleButtonStyle(splatView, splatLoading)}
-      >
-        {splatLoading ? 'Loading splats…' : (splatView ? 'Show Points' : 'Gaussian Splat View')}
-      </button>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <button
+          type="button"
+          onClick={onToggleSplat}
+          disabled={splatLoading}
+          className={`btn btn-block ${splatView ? 'btn-primary' : 'btn-secondary'}`}
+        >
+          {splatLoading ? 'Loading splats…' : (splatView ? 'Show Points' : 'Gaussian Splat View')}
+        </button>
 
-      <button
-        onClick={onToggleSmooth}
-        disabled={meshLoading}
-        style={toggleButtonStyle(smoothSurface, meshLoading)}
-      >
-        {meshLoading ? 'Generating surface…' : (smoothSurface ? 'Show Points' : 'Smooth Surface')}
-      </button>
+        <button
+          type="button"
+          onClick={onToggleSmooth}
+          disabled={meshLoading}
+          className={`btn btn-block ${smoothSurface ? 'btn-primary' : 'btn-secondary'}`}
+        >
+          {meshLoading ? 'Generating surface…' : (smoothSurface ? 'Show Points' : 'Smooth Surface')}
+        </button>
 
-      <button
-        onClick={onToggleFullScene}
-        disabled={fullLoading}
-        style={toggleButtonStyle(fullScene, fullLoading)}
-      >
-        {fullLoading ? 'Loading full scene…' : (fullScene ? 'Show Wound Only' : 'Show Full Scene')}
-      </button>
+        <button
+          type="button"
+          onClick={onToggleFullScene}
+          disabled={fullLoading}
+          className={`btn btn-block ${fullScene ? 'btn-primary' : 'btn-secondary'}`}
+        >
+          {fullLoading ? 'Loading full scene…' : (fullScene ? 'Show Wound Only' : 'Show Full Scene')}
+        </button>
 
-      <a
-        href={`/tissue/${scanId}`}
-        style={{ ...toggleButtonStyle(false, false), textDecoration: 'none' }}
-      >
-        Analyse Tissue Types
-      </a>
+        <Link href={`/tissue/${scanId}`} className="btn btn-secondary btn-block">
+          Analyse Tissue Types
+        </Link>
 
-      <a
-        href={scanUrls.reportPdf(scanId)}
-        style={{
-          display: 'block', background: COLORS.primary, color: 'white',
-          padding: '10px', borderRadius: '8px', textAlign: 'center',
-          textDecoration: 'none', fontWeight: 600, fontSize: '14px',
-          marginBottom: '8px',
-        }}
-      >
-        Download Report PDF
-      </a>
-      <a
-        href="/patient"
-        style={{
-          display: 'block', background: 'white', color: '#374151',
-          padding: '10px', borderRadius: '8px', textAlign: 'center',
-          textDecoration: 'none', fontWeight: 500, fontSize: '14px',
-          border: `1px solid ${COLORS.border}`,
-        }}
-      >
-        Back to Portal
-      </a>
-    </div>
+        <a href={scanUrls.reportPdf(scanId)} className="btn btn-primary btn-block">
+          Download Report PDF
+        </a>
+
+        <Link href="/dashboard" className="btn btn-secondary btn-block">
+          Back to Dashboard
+        </Link>
+      </div>
+    </aside>
   )
 }
