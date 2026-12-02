@@ -38,7 +38,8 @@ export default function PatientPage() {
   const [tab, setTab] = useState('overview')
   const fileRef = useRef()
 
-  const handleLogin = async () => {
+  const handleLogin = async (event) => {
+    if (event) event.preventDefault()
     if (!patientCode.trim()) return
     if (patientCode.trim().toUpperCase() === DEMO_PATIENT.patient_code) {
       setPatientId(DEMO_PATIENT.id)
@@ -108,46 +109,87 @@ export default function PatientPage() {
   }, [step, patientId])
 
   if (step === 'login') return (
-    <>
-      <Navbar />
-      <main className="auth-shell">
-        <section className="auth-panel">
-          <div style={{ maxWidth:'420px', width:'100%', margin:'0 auto' }}>
-            <div className="eyebrow">Patient access</div>
-            <h1 style={{ fontSize:'32px', letterSpacing:'-.035em', marginBottom:'8px' }}>Welcome back</h1>
-            <p className="helper" style={{ marginBottom:'28px' }}>Enter the patient code provided by your clinic.</p>
-            <div className="field" style={{ marginBottom:'14px' }}>
+    <main className="auth-shell">
+      <section className="auth-panel">
+        <div className="auth-form-wrap">
+          <div className="auth-topbar">
+            <Link href="/" className="auth-back-link">
+              <Icon name="arrowLeft" size={15} />
+              <span>Back to home</span>
+            </Link>
+            <Link href="/" className="auth-mobile-brand">
+              <span className="brand-mark brand-mark-sm" aria-hidden="true">
+                <Image src="/wound-splat-logo.png" alt="" fill sizes="32px" />
+              </span>
+              <span>Wound-Splat</span>
+            </Link>
+          </div>
+
+          <div className="eyebrow">Patient access</div>
+          <h1 className="auth-title">Access your scans</h1>
+          <p className="helper" style={{ marginBottom: '24px' }}>
+            Enter the patient code provided by your clinic to view scan status or upload a wound recording.
+          </p>
+
+          <form onSubmit={handleLogin}>
+            <div className="field" style={{ marginBottom: '16px' }}>
               <label className="label" htmlFor="patient-code">Patient code</label>
-              <input id="patient-code" className="input" value={patientCode} onChange={e => { setPatientCode(e.target.value); setMessage('') }}
-                onKeyDown={e => e.key === 'Enter' && handleLogin()} placeholder="e.g. PT-001" />
+              <input
+                id="patient-code"
+                className="input"
+                value={patientCode}
+                onChange={e => { setPatientCode(e.target.value); setMessage('') }}
+                placeholder="e.g. PT-001"
+              />
             </div>
-            <button className="btn btn-primary btn-block" onClick={handleLogin} disabled={!patientCode.trim()}>
+            <button type="submit" className="btn btn-primary btn-block" disabled={!patientCode.trim()}>
+              <Icon name="patient" size={16} />
               Access my scans
             </button>
-            {message && <div className="notice notice-error" style={{ marginTop:'14px' }}>{message}</div>}
-            <p className="helper" style={{ textAlign:'center', marginTop:'22px' }}>
-              Need help? <span style={{ color:'#0F766E', fontWeight:700 }}>Contact your clinic</span>
+          </form>
+
+          {message && <div className="notice notice-error" role="alert" style={{ marginTop: '14px' }}>{message}</div>}
+
+          <div className="auth-footer-links">
+            <p className="helper">
+              Need your code? Ask your care team at Metro Care Clinic.
+            </p>
+            <p className="helper">
+              Clinician?{' '}
+              <Link href="/login" className="auth-inline-link">Sign in to clinical workspace</Link>
             </p>
           </div>
-        </section>
-        <aside className="auth-aside">
-          <div style={{ display:'flex', alignItems:'center', gap:'10px', fontWeight:750 }}>
-            <span className="brand-mark"><Image src="/wound-splat-logo.png" alt="" fill sizes="38px" /></span> Wound-Splat
-          </div>
-          <div>
-            <div style={{ fontSize:'12px', opacity:.72, marginBottom:'14px', textTransform:'uppercase', letterSpacing:'0.12em' }}>Your care timeline</div>
-            <h2>Monitor healing with a clearer view.</h2>
-          </div>
-          <div style={{ display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:'12px' }}>
-            {['Upload','Process','Review'].map((item,i) => (
-              <div key={item} style={{ borderTop:'1px solid rgba(255,255,255,.22)', paddingTop:'12px' }}>
-                <div style={{ opacity:.6, fontSize:'11px' }}>0{i+1}</div><strong style={{ fontSize:'13px' }}>{item}</strong>
-              </div>
-            ))}
-          </div>
-        </aside>
-      </main>
-    </>
+        </div>
+      </section>
+      <aside className="auth-aside">
+        <Link href="/" className="auth-aside-brand">
+          <span className="brand-mark">
+            <Image src="/wound-splat-logo.png" alt="" fill sizes="38px" />
+          </span>
+          <span>Wound-Splat</span>
+        </Link>
+        <div>
+          <div className="auth-aside-kicker">Your care timeline</div>
+          <h2>Monitor healing with a clearer view.</h2>
+          <p className="auth-aside-copy">
+            Record steady smartphone videos with a reference coin or card so your clinician can track healing accurately.
+          </p>
+        </div>
+        <div className="auth-steps">
+          {[
+            ['01', 'Upload', 'Submit a short wound recording'],
+            ['02', 'Process', '3D reconstruction runs automatically'],
+            ['03', 'Review', 'View status, 3D model & PDF report'],
+          ].map(([num, title, desc]) => (
+            <div key={num} className="auth-step-item">
+              <span>{num}</span>
+              <strong>{title}</strong>
+              <p>{desc}</p>
+            </div>
+          ))}
+        </div>
+      </aside>
+    </main>
   )
 
   const latest = scans[0]
@@ -159,77 +201,127 @@ export default function PatientPage() {
           <div className="page-header">
             <div>
               <div className="eyebrow">Patient portal</div>
-              <h1 className="page-title">Good morning, {patientName}</h1>
-              <p className="page-subtitle">Patient code · <strong style={{ color:'#334155' }}>{patientCode}</strong></p>
+              <h1 className="page-title">Welcome, {patientName}</h1>
+              <p className="page-subtitle">Patient code · <strong className="mono-code">{patientCode}</strong></p>
             </div>
-            <button className="btn btn-primary" onClick={() => setTab('upload')}>Upload new scan</button>
+            <button type="button" className="btn btn-primary" onClick={() => setTab('upload')}>
+              <Icon name="upload" size={16} />
+              Upload new scan
+            </button>
           </div>
 
-          <div className="tabs" style={{ marginBottom:'18px' }}>
+          <div className="tabs" role="tablist" aria-label="Patient portal sections" style={{ marginBottom: '18px' }}>
             {[
-              ['overview','Grid','Overview'],['history','Clock','History'],
-              ['upload','Upload','Upload scan'],['profile','Patient','Profile'],
-            ].map(([key,icon,label]) => (
-              <button key={key} className={`tab ${tab === key ? 'active' : ''}`} onClick={() => setTab(key)} style={{ display:'flex', alignItems:'center', gap:'7px' }}>
-                <Icon name={icon.toLowerCase()} size={15} />{label}
+              ['overview', 'grid', 'Overview'],
+              ['history', 'clock', 'History'],
+              ['upload', 'upload', 'Upload scan'],
+              ['profile', 'patient', 'Profile'],
+            ].map(([key, icon, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={tab === key}
+                className={`tab ${tab === key ? 'active' : ''}`}
+                onClick={() => setTab(key)}
+              >
+                <Icon name={icon} size={15} />
+                {label}
               </button>
             ))}
           </div>
 
           {tab === 'overview' && (
             <>
-              <div className="grid-3" style={{ marginBottom:'16px' }}>
-                <div className="metric-card"><div className="metric-head"><span>Latest scan</span><span className="metric-icon"><Icon name="clock" size={16}/></span></div><div className="metric-value">{latest ? new Date(latest.created_at).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}) : '—'}</div><div className="metric-meta">{latest?.status || 'No scans yet'}</div></div>
-                <div className="metric-card"><div className="metric-head"><span>Total scans</span><span className="metric-icon"><Icon name="activity" size={16}/></span></div><div className="metric-value">{scans.length}</div><div className="metric-meta">Longitudinal history</div></div>
-                <div className="metric-card"><div className="metric-head"><span>Latest status</span><span className="metric-icon"><Icon name="eye" size={16}/></span></div><div style={{ marginTop:'11px' }}><span className={`status status-${latest?.status || 'queued'}`}>{latest?.status || 'Ready to begin'}</span></div><div className="metric-meta">Updated automatically</div></div>
+              <div className="grid-3" style={{ marginBottom: '16px' }}>
+                <div className="metric-card">
+                  <div className="metric-head"><span>Latest scan</span><span className="metric-icon"><Icon name="clock" size={16} /></span></div>
+                  <div className="metric-value">{latest ? new Date(latest.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</div>
+                  <div className="metric-meta">{latest?.status || 'No scans yet'}</div>
+                </div>
+                <div className="metric-card">
+                  <div className="metric-head"><span>Total scans</span><span className="metric-icon"><Icon name="activity" size={16} /></span></div>
+                  <div className="metric-value">{scans.length}</div>
+                  <div className="metric-meta">Longitudinal history</div>
+                </div>
+                <div className="metric-card">
+                  <div className="metric-head"><span>Latest status</span><span className="metric-icon"><Icon name="eye" size={16} /></span></div>
+                  <div style={{ marginTop: '11px' }}><span className={`status status-${latest?.status || 'queued'}`}>{latest?.status || 'Ready to begin'}</span></div>
+                  <div className="metric-meta">Updated automatically</div>
+                </div>
               </div>
               <div className="card">
-                <div className="card-header"><h2 className="card-title">Recent scans</h2><button className="tab" onClick={() => setTab('history')}>View history</button></div>
+                <div className="card-header">
+                  <h2 className="card-title">Recent scans</h2>
+                  <button type="button" className="btn-link" onClick={() => setTab('history')}>View all history</button>
+                </div>
                 <ScanTable scans={scans} />
               </div>
             </>
           )}
 
           {tab === 'history' && (
-            <div className="card"><div className="card-header"><h2 className="card-title">Scan history</h2><span className="muted" style={{ fontSize:'12px' }}>{scans.length} scans</span></div><ScanTable scans={scans} /></div>
+            <div className="card">
+              <div className="card-header">
+                <h2 className="card-title">Scan history</h2>
+                <span className="muted" style={{ fontSize: '12px' }}>{scans.length} scans</span>
+              </div>
+              <ScanTable scans={scans} />
+            </div>
           )}
 
           {tab === 'upload' && (
-            <div className="grid-2" style={{ alignItems:'start' }}>
+            <div className="grid-2" style={{ alignItems: 'start' }}>
               <div className="card">
-                <div className="card-header"><h2 className="card-title">Upload a wound video</h2><span className="status status-warning">Size reference required</span></div>
+                <div className="card-header">
+                  <h2 className="card-title">Upload a wound video</h2>
+                  <span className="status status-warning">Size reference required</span>
+                </div>
                 <div className="card-body">
-                  <div className="field" style={{ marginBottom:'16px' }}>
+                  <div className="field" style={{ marginBottom: '16px' }}>
                     <label className="label" htmlFor="reference">Size reference in the recording</label>
                     <select id="reference" className="select" value={referenceObject} onChange={e => setReferenceObject(e.target.value)}>
                       <option value="" disabled>Select the reference object</option>
                       {REFERENCE_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
                     </select>
                   </div>
-                  <div className="upload-panel" onClick={() => fileRef.current?.click()}>
-                    <div className="upload-icon">{selectedFile ? '✓' : '＋'}</div>
-                    <strong style={{ fontSize:'14px', marginBottom:'5px' }}>{selectedFile ? selectedFile.name : 'Choose a wound video'}</strong>
-                    <span className="helper">{selectedFile ? `${(selectedFile.size/1024/1024).toFixed(1)} MB · Click to change` : 'MP4 or MOV · up to 100 MB'}</span>
-                    <input ref={fileRef} type="file" accept="video/*" onChange={handleFileChange} style={{ display:'none' }} />
+                  <div
+                    className="upload-panel"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => fileRef.current?.click()}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        fileRef.current?.click()
+                      }
+                    }}
+                  >
+                    <div className="upload-icon">
+                      <Icon name={selectedFile ? 'check' : 'upload'} size={20} />
+                    </div>
+                    <strong style={{ fontSize: '14px', marginBottom: '5px' }}>{selectedFile ? selectedFile.name : 'Choose a wound video'}</strong>
+                    <span className="helper">{selectedFile ? `${(selectedFile.size / 1024 / 1024).toFixed(1)} MB · Click to change` : 'MP4 or MOV · up to 100 MB'}</span>
+                    <input ref={fileRef} type="file" accept="video/*" onChange={handleFileChange} style={{ display: 'none' }} />
                   </div>
-                  <button className="btn btn-primary btn-block" style={{ marginTop:'16px' }} onClick={handleSubmit} disabled={!canSubmit}>
+                  <button type="button" className="btn btn-primary btn-block" style={{ marginTop: '16px' }} onClick={handleSubmit} disabled={!canSubmit}>
                     {uploading ? 'Uploading…' : 'Submit scan'}
                   </button>
-                  {message && <div className={`notice ${messageIsError?'notice-error':'notice-success'}`} style={{ marginTop:'12px' }}>{message}</div>}
+                  {message && <div className={`notice ${messageIsError ? 'notice-error' : 'notice-success'}`} role={messageIsError ? 'alert' : 'status'} style={{ marginTop: '12px' }}>{message}</div>}
                 </div>
               </div>
               <div className="card">
                 <div className="card-header"><h2 className="card-title">Before you record</h2></div>
                 <div className="card-body">
                   {[
-                    ['1','Set the reference','Place a matching coin or bank card flat next to the wound.'],
-                    ['2','Improve visibility','Use bright, even lighting. Avoid glare and shadows.'],
-                    ['3','Capture steadily','Move slowly around the wound, keeping it fully in frame.'],
-                    ['4','Keep privacy in mind','Use the agreed recording location and approved device.'],
-                  ].map(([n,title,text]) => (
-                    <div key={n} style={{ display:'flex', gap:'12px', padding:'10px 0' }}>
-                      <span style={{ width:'26px', height:'26px', flex:'0 0 26px', borderRadius:'50%', background:'#F0FDFA', color:'#0F766E', display:'grid', placeItems:'center', fontSize:'12px', fontWeight:800 }}>{n}</span>
-                      <div><strong style={{ display:'block', fontSize:'13px', marginBottom:'3px' }}>{title}</strong><p className="helper">{text}</p></div>
+                    ['1', 'Set the reference', 'Place a matching coin or bank card flat next to the wound.'],
+                    ['2', 'Improve visibility', 'Use bright, even lighting. Avoid glare and shadows.'],
+                    ['3', 'Capture steadily', 'Move slowly around the wound, keeping it fully in frame.'],
+                    ['4', 'Keep privacy in mind', 'Use the agreed recording location and approved device.'],
+                  ].map(([n, title, text]) => (
+                    <div key={n} className="guide-step">
+                      <span className="guide-step-num">{n}</span>
+                      <div><strong style={{ display: 'block', fontSize: '13px', marginBottom: '3px' }}>{title}</strong><p className="helper">{text}</p></div>
                     </div>
                   ))}
                 </div>
@@ -238,11 +330,11 @@ export default function PatientPage() {
           )}
 
           {tab === 'profile' && (
-            <div className="card" style={{ maxWidth:'720px' }}>
+            <div className="card" style={{ maxWidth: '720px' }}>
               <div className="card-header"><h2 className="card-title">Patient profile</h2></div>
               <div className="card-body grid-2">
-                <div className="field"><label className="label">Name</label><input className="input" value={patientName} readOnly /></div>
-                <div className="field"><label className="label">Patient code</label><input className="input" value={patientCode} readOnly /></div>
+                <div className="field"><label className="label" htmlFor="profile-name">Name</label><input id="profile-name" className="input" value={patientName} readOnly /></div>
+                <div className="field"><label className="label" htmlFor="profile-code">Patient code</label><input id="profile-code" className="input" value={patientCode} readOnly /></div>
               </div>
             </div>
           )}
@@ -253,17 +345,39 @@ export default function PatientPage() {
 }
 
 function ScanTable({ scans }) {
-  if (!scans.length) return <div className="empty"><div className="empty-icon">＋</div><strong style={{ color:'#334155', marginBottom:'5px' }}>No wound scans yet</strong><span style={{ fontSize:'13px' }}>Upload a video to begin your first scan.</span></div>
+  if (!scans.length) {
+    return (
+      <div className="empty">
+        <div className="empty-icon"><Icon name="camera" size={20} /></div>
+        <strong style={{ color: 'var(--heading)', marginBottom: '5px' }}>No wound scans yet</strong>
+        <span className="helper">Upload a video to begin your first scan.</span>
+      </div>
+    )
+  }
   return (
-    <div className="table-wrap"><table className="table"><thead><tr><th>Video</th><th>Status</th><th>Date</th><th>Action</th></tr></thead><tbody>
-      {scans.map(scan => (
-        <tr key={scan.id}>
-          <td><strong>{scan.video_filename}</strong></td>
-          <td><span className={`status status-${scan.status}`}>{scan.status}</span></td>
-          <td className="muted">{new Date(scan.created_at).toLocaleString()}</td>
-          <td>{scan.status === 'rendered' ? <div style={{ display:'flex', gap:'12px' }}><Link href={`/viewer/${scan.id}`} style={{ color:'#0F766E', fontWeight:700, textDecoration:'none' }}>View 3D</Link><a href={`/api/reports/${scan.id}/pdf`} style={{ color:'#64748B', textDecoration:'none' }}>PDF</a></div> : '—'}</td>
-        </tr>
-      ))}
-    </tbody></table></div>
+    <div className="table-wrap">
+      <table className="table">
+        <thead>
+          <tr><th>Video</th><th>Status</th><th>Date</th><th>Action</th></tr>
+        </thead>
+        <tbody>
+          {scans.map(scan => (
+            <tr key={scan.id}>
+              <td><strong>{scan.video_filename}</strong></td>
+              <td><span className={`status status-${scan.status}`}>{scan.status}</span></td>
+              <td className="muted">{new Date(scan.created_at).toLocaleString()}</td>
+              <td>
+                {scan.status === 'rendered' ? (
+                  <div className="assessment-actions">
+                    <Link href={`/viewer/${scan.id}`} className="dashboard-card-link">View 3D</Link>
+                    <a href={`/api/reports/${scan.id}/pdf`} className="muted-link">PDF</a>
+                  </div>
+                ) : '—'}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }

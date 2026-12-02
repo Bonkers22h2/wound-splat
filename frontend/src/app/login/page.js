@@ -3,7 +3,6 @@ import { Suspense, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { useRouter, useSearchParams } from 'next/navigation'
-import Navbar from '../components/Navbar'
 import { Icon } from '../components/Icons'
 import { login } from '@/lib/auth'
 import { sanitizeNextPath, validateLoginForm } from '@/lib/authValidation.mjs'
@@ -15,7 +14,6 @@ function LoginContent() {
   const loggedOut = searchParams.get('loggedOut') === '1'
   const nextPath = sanitizeNextPath(searchParams.get('next'))
 
-  const [role, setRole] = useState('clinician')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -26,11 +24,6 @@ function LoginContent() {
 
   const validation = validateLoginForm({ email, password })
   const fieldError = (name) => ((submitted || touched[name]) ? validation.errors[name] : '')
-
-  const handleRoleSelect = (nextRole) => {
-    setRole(nextRole)
-    setFormError('')
-  }
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -53,10 +46,23 @@ function LoginContent() {
     <main className="auth-shell">
       <section className="auth-panel">
         <div className="auth-form-wrap">
-          <div className="eyebrow">Account access</div>
-          <h1 className="auth-title">Sign in to Wound-Splat</h1>
-          <p className="helper" style={{ marginBottom: '20px' }}>
-            Access patient summaries, 3D wound models, and longitudinal assessments.
+          <div className="auth-topbar">
+            <Link href="/" className="auth-back-link">
+              <Icon name="arrowLeft" size={15} />
+              <span>Back to home</span>
+            </Link>
+            <Link href="/" className="auth-mobile-brand">
+              <span className="brand-mark brand-mark-sm" aria-hidden="true">
+                <Image src="/wound-splat-logo.png" alt="" fill sizes="32px" />
+              </span>
+              <span>Wound-Splat</span>
+            </Link>
+          </div>
+
+          <div className="eyebrow">Clinician sign in</div>
+          <h1 className="auth-title">Welcome back</h1>
+          <p className="helper" style={{ marginBottom: '22px' }}>
+            Sign in with your clinician account to review wound reconstructions, measurements, and longitudinal progress.
           </p>
 
           {reason === 'expired' && (
@@ -71,27 +77,6 @@ function LoginContent() {
             </div>
           )}
 
-          <div className="role-grid" role="group" aria-label="Account role preference" style={{ marginBottom: '18px' }}>
-            <button
-              type="button"
-              className={`role-card ${role === 'clinician' ? 'active' : ''}`}
-              onClick={() => handleRoleSelect('clinician')}
-              aria-pressed={role === 'clinician'}
-            >
-              <strong>Clinician</strong>
-              <span>Review 3D reconstructions, measurements, and patient queues.</span>
-            </button>
-            <button
-              type="button"
-              className={`role-card ${role === 'patient' ? 'active' : ''}`}
-              onClick={() => handleRoleSelect('patient')}
-              aria-pressed={role === 'patient'}
-            >
-              <strong>Patient</strong>
-              <span>Upload wound videos and follow healing updates over time.</span>
-            </button>
-          </div>
-
           <form noValidate onSubmit={handleSubmit}>
             <div className="field" style={{ marginBottom: '14px' }}>
               <label className="label" htmlFor="login-email">Email address</label>
@@ -104,7 +89,7 @@ function LoginContent() {
                 value={email}
                 onChange={(e) => { setEmail(e.target.value); setFormError('') }}
                 onBlur={() => setTouched(prev => ({ ...prev, email: true }))}
-                placeholder={role === 'clinician' ? 'dr.santos@metrocare.ph' : 'maria.santos@example.com'}
+                placeholder="dr.santos@metrocare.ph"
                 aria-invalid={Boolean(fieldError('email'))}
                 aria-describedby={fieldError('email') ? 'login-email-error' : undefined}
               />
@@ -159,39 +144,43 @@ function LoginContent() {
             </button>
           </form>
 
-          <div className="auth-demo-box">
-            <div className="auth-demo-head">
-              <strong>Authenticated clinician access</strong>
-              <span>Sessions are verified by FastAPI using an HttpOnly cookie (12-hour limit).</span>
-            </div>
+          <div className="auth-meta-note">
+            <Icon name="shield" size={15} />
+            <span>Authenticated via secure HttpOnly clinician session (12-hour limit).</span>
           </div>
 
-          <p className="auth-switch helper">
-            New to Wound-Splat?{' '}
-            <Link href="/signup" className="auth-inline-link">Create an account</Link>
-          </p>
+          <div className="auth-footer-links">
+            <p className="helper">
+              Need a clinician account?{' '}
+              <Link href="/signup" className="auth-inline-link">Create an account</Link>
+            </p>
+            <p className="helper">
+              Checking scans as a patient?{' '}
+              <Link href="/patient" className="auth-inline-link">Enter patient code</Link>
+            </p>
+          </div>
         </div>
       </section>
 
       <aside className="auth-aside">
-        <div className="auth-aside-brand">
+        <Link href="/" className="auth-aside-brand">
           <span className="brand-mark">
             <Image src="/wound-splat-logo.png" alt="" fill sizes="38px" />
           </span>
           <span>Wound-Splat</span>
-        </div>
+        </Link>
         <div>
           <div className="auth-aside-kicker">Clinical 3D monitoring</div>
           <h2>Calibrated wound review built for clinical teams.</h2>
           <p className="auth-aside-copy">
-            Sign in to view reconstruction progress, calibrated geometry, tissue composition, and visit-over-visit healing trends.
+            Review 3D reconstructions, calibrated geometry, tissue composition, and visit-over-visit progress from one workspace.
           </p>
         </div>
         <div className="auth-steps">
           {[
             ['01', 'Capture', 'Smartphone video with scale reference'],
             ['02', 'Reconstruct', 'COLMAP + 3D Gaussian Splatting'],
-            ['03', 'Assess', 'Measurements, tissue & history'],
+            ['03', 'Assess', 'Measurements, tissue & trends'],
           ].map(([num, title, desc]) => (
             <div key={num} className="auth-step-item">
               <span>{num}</span>
@@ -207,17 +196,14 @@ function LoginContent() {
 
 export default function LoginPage() {
   return (
-    <>
-      <Navbar />
-      <Suspense fallback={
-        <main className="page">
-          <div className="page-container">
-            <div className="empty">Loading sign-in form…</div>
-          </div>
-        </main>
-      }>
-        <LoginContent />
-      </Suspense>
-    </>
+    <Suspense fallback={
+      <main className="auth-shell">
+        <section className="auth-panel">
+          <div className="empty">Loading sign-in form…</div>
+        </section>
+      </main>
+    }>
+      <LoginContent />
+    </Suspense>
   )
 }
