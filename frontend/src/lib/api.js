@@ -72,6 +72,7 @@ export const patientApi = {
 }
 
 export const scanApi = {
+  get: (scanId) => requestJson(`/scans/${scanId}`),
   listForPatient: (patientId) => requestJson(`/scans/patient/${patientId}`),
   adminQueue: () => requestJson('/scans/admin/queue'),
   adminSummary: () => requestJson('/scans/admin/summary'),

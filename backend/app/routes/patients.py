@@ -1,7 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.models.db import Patient
+from app.models.db import Doctor, Patient, PatientOwnership
+from app.access import owned_patients, require_patient
+from app.routes.auth import get_current_doctor
 from pydantic import BaseModel, ValidationInfo, field_validator
 import uuid
 
@@ -21,7 +23,7 @@ class PatientCreate(BaseModel):
         return normalized
 
 @router.post("")
-def create_patient(patient: PatientCreate, db: Session = Depends(get_db)):
+def create_patient(patient: PatientCreate, db: Session = Depends(get_db), doctor: Doctor = Depends(get_current_doctor)):
     # add a new patient, rejecting duplicate patient codes
     existing = db.query(Patient).filter(
         Patient.patient_code == patient.patient_code
@@ -35,20 +37,17 @@ def create_patient(patient: PatientCreate, db: Session = Depends(get_db)):
         patient_code=patient.patient_code
     )
     db.add(new_patient)
+    db.flush()
+    db.add(PatientOwnership(patient_id=new_patient.id, doctor_id=doctor.id))
     db.commit()
     db.refresh(new_patient)
     return new_patient
 
 @router.get("")
-def get_all_patients(db: Session = Depends(get_db)):
-    # return every patient
-    patients = db.query(Patient).all()
+def get_all_patients(db: Session = Depends(get_db), doctor: Doctor = Depends(get_current_doctor)):
+    patients = owned_patients(db, doctor.id).all()
     return patients
 
 @router.get("/{patient_id}")
-def get_patient(patient_id: str, db: Session = Depends(get_db)):
-    # look up a single patient by id
-    patient = db.query(Patient).filter(Patient.id == patient_id).first()
-    if not patient:
-        raise HTTPException(status_code=404, detail="Patient not found")
+def get_patient(patient: Patient = Depends(require_patient)):
     return patient

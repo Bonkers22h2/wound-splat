@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.db import Scan, ScanStatus, TissueResult
+from app.access import require_scan
 from app.paths import GAUSSIAN_SPLATTING_DIR, OUTPUT_DIR
 from app.services.report_service import rebuild_report_with_tissue
 from app.services.tissue_service import (
@@ -32,13 +33,6 @@ class BoxRequest(BaseModel):
     top: int
     right: int
     bottom: int
-
-
-def _get_scan_or_404(db: Session, scan_id: str) -> Scan:
-    scan = db.query(Scan).filter(Scan.id == scan_id).first()
-    if not scan:
-        raise HTTPException(status_code=404, detail="Scan not found")
-    return scan
 
 
 def _as_dict(result: TissueResult) -> dict:
@@ -61,9 +55,8 @@ def _as_dict(result: TissueResult) -> dict:
 
 
 @router.post("/{scan_id}/tissue")
-def analyse_tissue(scan_id: str, box: BoxRequest, db: Session = Depends(get_db)):
+def analyse_tissue(scan_id: str, box: BoxRequest, db: Session = Depends(get_db), scan: Scan = Depends(require_scan)):
     """Label the tissue inside the user's box and store the result."""
-    scan = _get_scan_or_404(db, scan_id)
     try:
         # Checked here, before any scan lookup work or model loading, so a bad
         # box is a fast 400 rather than a failure deep inside the subprocess.
@@ -119,8 +112,7 @@ def analyse_tissue(scan_id: str, box: BoxRequest, db: Session = Depends(get_db))
 
 
 @router.get("/{scan_id}/tissue")
-def get_tissue(scan_id: str, db: Session = Depends(get_db)):
-    _get_scan_or_404(db, scan_id)
+def get_tissue(scan_id: str, db: Session = Depends(get_db), scan: Scan = Depends(require_scan)):
     result = db.query(TissueResult).filter(TissueResult.scan_id == scan_id).first()
     if result is None:
         raise HTTPException(status_code=404, detail="No tissue analysis for this scan")
@@ -128,9 +120,8 @@ def get_tissue(scan_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/{scan_id}/tissue/overlay")
-def get_tissue_overlay(scan_id: str, db: Session = Depends(get_db)):
+def get_tissue_overlay(scan_id: str, db: Session = Depends(get_db), scan: Scan = Depends(require_scan)):
     """The coloured overlay image produced by the last analysis."""
-    _get_scan_or_404(db, scan_id)
     result = db.query(TissueResult).filter(TissueResult.scan_id == scan_id).first()
     if result is None or not result.overlay_path:
         raise HTTPException(status_code=404, detail="No overlay for this scan")
@@ -140,14 +131,13 @@ def get_tissue_overlay(scan_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/{scan_id}/tissue/frame")
-def get_tissue_frame(scan_id: str, db: Session = Depends(get_db)):
+def get_tissue_frame(scan_id: str, scan: Scan = Depends(require_scan)):
     """The frame the user draws their box on.
 
     This is the same frame `analyse` will use, because both call
     select_frame. Showing a different one would put the box in the wrong
     place on the photo actually analysed.
     """
-    _get_scan_or_404(db, scan_id)
     frames_dir = os.path.join(GAUSSIAN_SPLATTING_DIR, "data", f"scan_{scan_id}", "input")
     try:
         frame = select_frame(frames_dir)

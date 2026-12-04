@@ -46,7 +46,7 @@ export default function Navbar() {
   return (
     <header className="app-nav-wrap">
       <nav className="app-nav" aria-label="Primary">
-        <Link href="/" className="brand" onClick={() => setMenuOpen(false)}>
+        <Link href="/dashboard" className="brand" onClick={() => setMenuOpen(false)}>
           <span className="brand-mark" aria-hidden="true">
             <Image src="/wound-splat-logo.png" alt="" fill sizes="38px" priority />
           </span>

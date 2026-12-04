@@ -5,7 +5,9 @@ import Image from 'next/image'
 import Navbar from '../components/Navbar'
 import { Icon } from '../components/Icons'
 import { patientApi, scanApi } from '@/lib/api'
-import { DEMO_PATIENT, DEMO_SCANS } from '@/lib/demo'
+import { loadPortalPatient, patientHrefForCode } from '@/lib/patientNavigation.mjs'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { standaloneHref } from '@/lib/scanNavigation.mjs'
 
 const NO_REFERENCE = 'none'
 const REFERENCE_OPTIONS = [
@@ -25,6 +27,14 @@ const REFERENCE_OPTIONS = [
 ]
 
 export default function PatientPage() {
+  const params = useSearchParams()
+  const requestedPatient = params.get('patient') || ''
+  return <PatientPortal key={requestedPatient} requestedPatient={requestedPatient} />
+}
+
+function PatientPortal({ requestedPatient }) {
+  const params = useSearchParams()
+  const router = useRouter()
   const [patientId, setPatientId] = useState('')
   const [patientCode, setPatientCode] = useState('')
   const [patientName, setPatientName] = useState('')
@@ -32,35 +42,41 @@ export default function PatientPage() {
   const [uploading, setUploading] = useState(false)
   const [message, setMessage] = useState('')
   const [messageIsError, setMessageIsError] = useState(false)
-  const [step, setStep] = useState('login')
+  const [step, setStep] = useState(requestedPatient ? 'loading' : 'login')
   const [referenceObject, setReferenceObject] = useState('')
   const [selectedFile, setSelectedFile] = useState(null)
-  const [tab, setTab] = useState('overview')
+  const tab = ['overview', 'history', 'upload', 'profile'].includes(params.get('tab')) ? params.get('tab') : 'overview'
+  const setTab = value => router.push(`/patient?${new URLSearchParams({ patient: patientId, tab: value })}`, { scroll: false })
   const fileRef = useRef()
+
+  useEffect(() => {
+    if (!requestedPatient) return
+    let active = true
+    const load = async () => {
+      try {
+        const { patient: found, scans: history } = await loadPortalPatient(requestedPatient, patientApi, scanApi)
+        if (!active) return
+        setPatientId(found.id)
+        setPatientCode(found.patient_code)
+        setPatientName(found.name)
+        setScans(history)
+        setStep('portal')
+      } catch (err) {
+        if (!active) return
+        setMessage(err.message || 'Could not open patient record.')
+        setStep('error')
+      }
+    }
+    load()
+    return () => { active = false }
+  }, [requestedPatient])
 
   const handleLogin = async () => {
     if (!patientCode.trim()) return
-    if (patientCode.trim().toUpperCase() === DEMO_PATIENT.patient_code) {
-      setPatientId(DEMO_PATIENT.id)
-      setPatientName(DEMO_PATIENT.name)
-      setScans(DEMO_SCANS)
-      setStep('portal')
-      setMessage('')
-      return
-    }
     try {
-      const patients = await patientApi.list()
-      const found = patients.find(p => p.patient_code === patientCode.trim())
-      if (found) {
-        setPatientId(found.id)
-        setPatientName(found.name)
-        setStep('portal')
-        loadScans(found.id)
-      } else {
-        setMessage('Patient code not found. Please contact your clinic.')
-      }
-    } catch {
-      setMessage('Could not connect to the server.')
+      router.push(await patientHrefForCode(patientCode, patientApi))
+    } catch (err) {
+      setMessage(err.message || 'Could not connect to the server.')
     }
   }
 
@@ -106,6 +122,12 @@ export default function PatientPage() {
     const interval = setInterval(() => loadScans(patientId), 10000)
     return () => clearInterval(interval)
   }, [step, patientId])
+
+  if (step === 'loading' || step === 'error') return <><Navbar /><main className="page"><div className="page-container">
+    <p role={step === 'error' ? 'alert' : 'status'}>{step === 'loading' ? 'Loading patient…' : message}</p>
+    <Link className="btn btn-secondary" href="/patient">Choose another patient</Link>
+    <Link className="btn btn-secondary" href="/admin?tab=patients">Back to patient records</Link>
+  </div></main></>
 
   if (step === 'login') return (
     <>
@@ -162,7 +184,7 @@ export default function PatientPage() {
               <h1 className="page-title">Good morning, {patientName}</h1>
               <p className="page-subtitle">Patient code · <strong style={{ color:'#334155' }}>{patientCode}</strong></p>
             </div>
-            <button className="btn btn-primary" onClick={() => setTab('upload')}>Upload new scan</button>
+            <div style={{ display: 'flex', gap: 8 }}><Link className="btn btn-secondary" href={`/longitudinal?patient=${encodeURIComponent(patientId)}`}>Longitudinal review</Link><Link className="btn btn-secondary" href="/patient">Change patient</Link><button className="btn btn-primary" onClick={() => setTab('upload')}>Upload new scan</button></div>
           </div>
 
           <div className="tabs" style={{ marginBottom:'18px' }}>
@@ -185,13 +207,13 @@ export default function PatientPage() {
               </div>
               <div className="card">
                 <div className="card-header"><h2 className="card-title">Recent scans</h2><button className="tab" onClick={() => setTab('history')}>View history</button></div>
-                <ScanTable scans={scans} />
+                <ScanTable scans={scans} returnTo={`/patient?${new URLSearchParams({ patient: patientId, tab })}`} />
               </div>
             </>
           )}
 
           {tab === 'history' && (
-            <div className="card"><div className="card-header"><h2 className="card-title">Scan history</h2><span className="muted" style={{ fontSize:'12px' }}>{scans.length} scans</span></div><ScanTable scans={scans} /></div>
+            <div className="card"><div className="card-header"><h2 className="card-title">Scan history</h2><span className="muted" style={{ fontSize:'12px' }}>{scans.length} scans</span></div><ScanTable scans={scans} returnTo={`/patient?${new URLSearchParams({ patient: patientId, tab })}`} /></div>
           )}
 
           {tab === 'upload' && (
@@ -252,7 +274,7 @@ export default function PatientPage() {
   )
 }
 
-function ScanTable({ scans }) {
+function ScanTable({ scans, returnTo }) {
   if (!scans.length) return <div className="empty"><div className="empty-icon">＋</div><strong style={{ color:'#334155', marginBottom:'5px' }}>No wound scans yet</strong><span style={{ fontSize:'13px' }}>Upload a video to begin your first scan.</span></div>
   return (
     <div className="table-wrap"><table className="table"><thead><tr><th>Video</th><th>Status</th><th>Date</th><th>Action</th></tr></thead><tbody>
@@ -261,7 +283,7 @@ function ScanTable({ scans }) {
           <td><strong>{scan.video_filename}</strong></td>
           <td><span className={`status status-${scan.status}`}>{scan.status}</span></td>
           <td className="muted">{new Date(scan.created_at).toLocaleString()}</td>
-          <td>{scan.status === 'rendered' ? <div style={{ display:'flex', gap:'12px' }}><Link href={`/viewer/${scan.id}`} style={{ color:'#0F766E', fontWeight:700, textDecoration:'none' }}>View 3D</Link><a href={`/api/reports/${scan.id}/pdf`} style={{ color:'#64748B', textDecoration:'none' }}>PDF</a></div> : '—'}</td>
+          <td>{scan.status === 'rendered' ? <div style={{ display:'flex', gap:'12px' }}><Link href={standaloneHref('viewer', scan.id, returnTo)} style={{ color:'#0F766E', fontWeight:700, textDecoration:'none' }}>View 3D</Link><Link href={`/longitudinal?scan=${encodeURIComponent(scan.id)}`} style={{ color:'#0F766E', fontWeight:700 }}>Review</Link><a href={`/api/reports/${scan.id}/pdf`} style={{ color:'#64748B', textDecoration:'none' }}>PDF</a></div> : '—'}</td>
         </tr>
       ))}
     </tbody></table></div>

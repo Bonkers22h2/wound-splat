@@ -14,7 +14,8 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.database import Base, get_db
-from app.models.db import Patient, Scan, ScanStatus
+from app.models.db import Doctor, Patient, PatientOwnership, Scan, ScanStatus
+from app.routes.auth import get_current_doctor
 from app.routes import scans
 
 # Stored the way the pipeline stores them: naive, and meaning UTC.
@@ -40,11 +41,16 @@ def client():
              video_path="/v.mp4", status=ScanStatus.PROCESSING,
              created_at=SUBMITTED, completed_at=None),
     ])
+    doctor = Doctor(id='time-doctor', full_name='Test Doctor', email='time@example.com', password_hash='unused')
+    session.add(doctor)
+    session.flush()
+    session.add(PatientOwnership(patient_id=patient.id, doctor_id=doctor.id))
     session.commit()
 
     app = FastAPI()
     app.include_router(scans.router, prefix="/scans")
     app.dependency_overrides[get_db] = lambda: session
+    app.dependency_overrides[get_current_doctor] = lambda: doctor
     yield TestClient(app)
 
 

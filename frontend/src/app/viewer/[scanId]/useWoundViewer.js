@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { scanUrls } from '@/lib/api'
+import { createSplatOwner } from '@/lib/reviewLifecycle.mjs'
 
 // Every scan is normalized to this world size so wounds fill the view the
 // same way regardless of their real-world scale.
@@ -22,6 +23,7 @@ export default function useWoundViewer(scanId) {
   const fullPointsRef = useRef(null) // full unfiltered scene point cloud (lazy)
   const meshRef = useRef(null) // smooth Poisson mesh (lazy)
   const splatRef = useRef(null) // Gaussian-splat viewer (lazy)
+  const splatOwnerRef = useRef(null)
   const cameraRef = useRef(null)
   const controlsRef = useRef(null)
   const centerRef = useRef(null) // original geometry center, reused to align the mesh
@@ -38,10 +40,14 @@ export default function useWoundViewer(scanId) {
 
   useEffect(() => {
     if (demoMode) return
+    const splatOwner = createSplatOwner()
+    splatOwnerRef.current = splatOwner
     let disposed = false
     let renderer = null
     let animationFrame = null
     let handleResize = null
+    let resizeObserver = null
+    let scene = null
 
     const init = async () => {
       const THREE = await import('three')
@@ -51,7 +57,7 @@ export default function useWoundViewer(scanId) {
       const container = mountRef.current
       if (!container || disposed) return
 
-      const scene = new THREE.Scene()
+      scene = new THREE.Scene()
       scene.background = new THREE.Color(0x0a0f0d)
 
       const camera = new THREE.PerspectiveCamera(
@@ -83,7 +89,7 @@ export default function useWoundViewer(scanId) {
       new PLYLoader().load(
         scanUrls.ply(scanId),
         (geometry) => {
-          if (disposed) return
+          if (disposed) { geometry.dispose(); return }
           geometry.computeVertexNormals()
 
           const material = new THREE.PointsMaterial({
@@ -147,20 +153,40 @@ export default function useWoundViewer(scanId) {
       animate()
 
       handleResize = () => {
-        if (!container) return
+        if (!container.clientWidth || !container.clientHeight) return
         camera.aspect = container.clientWidth / container.clientHeight
         camera.updateProjectionMatrix()
         renderer.setSize(container.clientWidth, container.clientHeight)
       }
       window.addEventListener('resize', handleResize)
+      resizeObserver = new ResizeObserver(handleResize)
+      resizeObserver.observe(container)
     }
 
-    init()
+    init().catch(err => {
+      if (disposed) return
+      console.error('Viewer initialization error:', err)
+      setError('Could not initialize the 3D viewer. Check WebGL support and reload.')
+      setLoading(false)
+    })
 
     return () => {
       disposed = true
       if (animationFrame) cancelAnimationFrame(animationFrame)
       if (handleResize) window.removeEventListener('resize', handleResize)
+      resizeObserver?.disconnect()
+      controlsRef.current?.dispose()
+      splatOwner.dispose()
+      scene?.traverse(object => {
+        object.geometry?.dispose()
+        const materials = Array.isArray(object.material) ? object.material : [object.material]
+        materials.forEach(material => material?.dispose())
+      })
+      groupRef.current = null
+      pointsRef.current = null
+      fullPointsRef.current = null
+      meshRef.current = null
+      splatRef.current = null
       if (renderer) {
         renderer.dispose()
         renderer.domElement.remove()
@@ -190,9 +216,11 @@ export default function useWoundViewer(scanId) {
     setFullLoading(true)
     const THREE = await import('three')
     const { PLYLoader } = await import('three/examples/jsm/loaders/PLYLoader.js')
+    if (groupRef.current !== group) return
     new PLYLoader().load(
       scanUrls.ply(scanId, true),
       (geometry) => {
+        if (groupRef.current !== group) { geometry.dispose(); return }
         const material = new THREE.PointsMaterial({
           size: 0.08,
           sizeAttenuation: true,
@@ -219,6 +247,7 @@ export default function useWoundViewer(scanId) {
       },
       undefined,
       (err) => {
+        if (groupRef.current !== group) return
         console.error('full scene load error:', err)
         setFullLoading(false)
         setFullScene(false)
@@ -253,9 +282,11 @@ export default function useWoundViewer(scanId) {
     setMeshLoading(true)
     const THREE = await import('three')
     const { PLYLoader } = await import('three/examples/jsm/loaders/PLYLoader.js')
+    if (groupRef.current !== group) return
     new PLYLoader().load(
       scanUrls.mesh(scanId),
       (geometry) => {
+        if (groupRef.current !== group) { geometry.dispose(); return }
         geometry.computeVertexNormals()
         if (centerRef.current) {
           const c = centerRef.current
@@ -277,6 +308,7 @@ export default function useWoundViewer(scanId) {
       },
       undefined,
       (err) => {
+        if (groupRef.current !== group) return
         console.error('mesh load error:', err)
         setMeshLoading(false)
         setSmoothSurface(false)
@@ -296,6 +328,7 @@ export default function useWoundViewer(scanId) {
     setSplatLoading(true)
     const THREE = await import('three')
     const GS = await import('@mkkellogg/gaussian-splats-3d')
+    if (groupRef.current !== group) return
     // sharedMemoryForWorkers:false avoids needing COOP/COEP cross-origin-isolation
     // headers; gpuAcceleratedSort follows suit. ~82k splats sort fine on the CPU.
     const dropIn = new GS.DropInViewer({
@@ -303,6 +336,8 @@ export default function useWoundViewer(scanId) {
       sharedMemoryForWorkers: false,
       sphericalHarmonicsDegree: 0,
     })
+    const owner = splatOwnerRef.current
+    owner.track(dropIn)
     try {
       await dropIn.addSplatScene(scanUrls.splat(scanId), {
         // Our endpoint URL ends in /splat (not .ply), so the library can't sniff
@@ -311,6 +346,7 @@ export default function useWoundViewer(scanId) {
         splatAlphaRemovalThreshold: 5,
         showLoadingUI: false,
       })
+      if (groupRef.current !== group) { owner.discard(dropIn); return }
       // Center + normalize to the same framing as the points view, using the
       // splat's own bounding box (the full scene has different bounds than the
       // cropped wound cloud).
@@ -329,6 +365,8 @@ export default function useWoundViewer(scanId) {
       if (meshRef.current) meshRef.current.visible = false
       setSplatLoading(false)
     } catch (err) {
+      owner.discard(dropIn)
+      if (groupRef.current !== group) return
       console.error('splat load error:', err)
       setSplatLoading(false)
       setSplatView(false)

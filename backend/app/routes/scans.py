@@ -9,7 +9,9 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models.db import Measurement, Patient, Scan, ScanStatus
+from app.models.db import Doctor, Measurement, Patient, PatientOwnership, Scan, ScanStatus
+from app.access import owned_patients, owned_scans, require_patient, require_scan
+from app.routes.auth import get_current_doctor
 from app.paths import UPLOAD_DIR
 from app.services.mesh_builder import InsufficientPointsError, build_wound_mesh
 from app.services.point_cloud_builder import build_full_point_cloud
@@ -20,14 +22,6 @@ from app.tasks.pipeline_direct import run_pipeline
 router = APIRouter()
 
 os.makedirs(UPLOAD_DIR, exist_ok=True)
-
-
-def _get_scan_or_404(db: Session, scan_id: str) -> Scan:
-    # fetch a scan by id or return a 404
-    scan = db.query(Scan).filter(Scan.id == scan_id).first()
-    if not scan:
-        raise HTTPException(status_code=404, detail="Scan not found")
-    return scan
 
 
 def _latest_iteration_dir_or_404(scan: Scan) -> str:
@@ -94,11 +88,9 @@ async def upload_scan(
     file: UploadFile = File(...),
     reference_object: str | None = Form(None),
     db: Session = Depends(get_db),
+    patient: Patient = Depends(require_patient),
 ):
     # save the uploaded video and queue it for processing
-    patient = db.query(Patient).filter(Patient.id == patient_id).first()
-    if not patient:
-        raise HTTPException(status_code=404, detail="Patient not found")
     if reference_object and reference_object not in REFERENCE_CHOICES:
         raise HTTPException(status_code=422, detail="Unknown reference object")
 
@@ -129,21 +121,21 @@ async def upload_scan(
 
 
 @router.get("/{scan_id}")
-def get_scan(scan_id: str, db: Session = Depends(get_db)):
+def get_scan(scan: Scan = Depends(require_scan)):
     # return details for one scan
-    return _scan_detail(_get_scan_or_404(db, scan_id))
+    return _scan_detail(scan)
 
 
 @router.get("/{scan_id}/measurements")
-def get_measurements(scan_id: str, db: Session = Depends(get_db)):
+def get_measurements(scan: Scan = Depends(require_scan)):
     # return the wound measurements once the scan is done
-    scan = _get_scan_or_404(db, scan_id)
     if scan.status != ScanStatus.RENDERED:
         return {"status": scan.status, "message": "Scan not yet complete"}
     measurement = scan.measurements
     if not measurement:
         raise HTTPException(status_code=404, detail="Measurements not found")
     from app.services.measurements import saved_measurement_metadata
+    demo = scan.demo_measurement
     return {
         "surface_area_cm2": measurement.surface_area_cm2,
         "volume_cm3": measurement.volume_cm3,
@@ -157,13 +149,18 @@ def get_measurements(scan_id: str, db: Session = Depends(get_db)):
         "scale_cm_per_unit": scan.scale_cm_per_unit,
         "scale_calibrated": scan.scale_cm_per_unit is not None,
         **saved_measurement_metadata(scan.output_path),
+        "demo_preview": {
+            "synthetic": True,
+            **{key: getattr(demo, key) for key in (
+                "surface_area_cm2", "volume_cm3", "max_depth_mm", "width_cm", "height_cm"
+            )},
+        } if demo else None,
     }
 
 
 @router.get("/{scan_id}/ply")
-def get_ply(scan_id: str, full: bool = False, db: Session = Depends(get_db)):
+def get_ply(scan_id: str, full: bool = False, scan: Scan = Depends(require_scan)):
     # serve the point cloud (wound only by default, whole scene with ?full=true)
-    scan = _get_scan_or_404(db, scan_id)
     latest = _latest_iteration_dir_or_404(scan)
 
     wound_ply = os.path.join(latest, "wound_only.ply")
@@ -185,9 +182,8 @@ def get_ply(scan_id: str, full: bool = False, db: Session = Depends(get_db)):
 
 
 @router.get("/{scan_id}/splat")
-def get_splat(scan_id: str, db: Session = Depends(get_db)):
+def get_splat(scan_id: str, scan: Scan = Depends(require_scan)):
     # serve the gaussian splat ply for the 3d splat viewer
-    scan = _get_scan_or_404(db, scan_id)
     latest = _latest_iteration_dir_or_404(scan)
 
     # use the filtered splat if it exists, otherwise the raw one
@@ -203,10 +199,9 @@ def get_splat(scan_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/{scan_id}/mesh")
-def get_mesh(scan_id: str, db: Session = Depends(get_db)):
+def get_mesh(scan_id: str, scan: Scan = Depends(require_scan)):
     # serve the wound surface mesh, building it the first time it's asked for
-    scan = db.query(Scan).filter(Scan.id == scan_id).first()
-    if not scan or not scan.output_path:
+    if not scan.output_path:
         raise HTTPException(status_code=404, detail="No output available")
     latest = _latest_iteration_dir_or_404(scan)
 
@@ -227,16 +222,16 @@ def get_mesh(scan_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/patient/{patient_id}")
-def get_patient_scans(patient_id: str, db: Session = Depends(get_db)):
+def get_patient_scans(patient_id: str, db: Session = Depends(get_db), patient: Patient = Depends(require_patient)):
     # list all scans for a patient
     scans = db.query(Scan).filter(Scan.patient_id == patient_id).all()
     return [_scan_summary(scan) for scan in scans]
 
 
 @router.get("/admin/queue")
-def get_queue(db: Session = Depends(get_db)):
+def get_queue(db: Session = Depends(get_db), doctor: Doctor = Depends(get_current_doctor)):
     # list the 50 most recent scans for the admin queue view
-    scans = db.query(Scan).order_by(Scan.created_at.desc()).limit(50).all()
+    scans = owned_scans(db, doctor.id).order_by(Scan.created_at.desc()).limit(50).all()
     return [
         {
             **_scan_summary(scan),
@@ -248,19 +243,22 @@ def get_queue(db: Session = Depends(get_db)):
 
 
 @router.get("/admin/summary")
-def get_admin_summary(db: Session = Depends(get_db)):
-    total_assessments = db.query(Scan).count()
+def get_admin_summary(db: Session = Depends(get_db), doctor: Doctor = Depends(get_current_doctor)):
+    visible_scans = owned_scans(db, doctor.id)
+    total_assessments = visible_scans.count()
 
     completed_assessments = (
-        db.query(Scan)
+        visible_scans
         .filter(Scan.status == ScanStatus.RENDERED)
         .count()
     )
 
-    measurement_count = db.query(Measurement).count()
+    measurement_count = db.query(Measurement).join(Scan, Measurement.scan_id == Scan.id).join(
+        PatientOwnership, PatientOwnership.patient_id == Scan.patient_id
+    ).filter(PatientOwnership.doctor_id == doctor.id).count()
 
     return {
-        "patient_count": db.query(Patient).count(),
+        "patient_count": owned_patients(db, doctor.id).count(),
         "assessment_summary": {
             "total": total_assessments,
             "completed": completed_assessments,
@@ -268,18 +266,18 @@ def get_admin_summary(db: Session = Depends(get_db)):
         },
         "processing_status": {
             "queued": (
-                db.query(Scan)
+                visible_scans
                 .filter(Scan.status == ScanStatus.QUEUED)
                 .count()
             ),
             "processing": (
-                db.query(Scan)
+                visible_scans
                 .filter(Scan.status == ScanStatus.PROCESSING)
                 .count()
             ),
             "completed": completed_assessments,
             "failed": (
-                db.query(Scan)
+                visible_scans
                 .filter(Scan.status == ScanStatus.FAILED)
                 .count()
             ),

@@ -4,6 +4,17 @@ from app.paths import OUTPUT_DIR, UPLOAD_DIR
 
 app = FastAPI(title="Wound-Splat API", version="1.0.0")
 
+
+@app.middleware("http")
+async def private_clinical_responses(request, call_next):
+    response = await call_next(request)
+    if request.url.path.split("/")[1] in {"patients", "scans", "reports", "auth"}:
+        # Applies to errors and FileResponse as well as JSON: an account switch
+        # must reauthorize downloads instead of reusing another doctor's cache.
+        response.headers["Cache-Control"] = "private, no-store"
+        response.headers["Vary"] = "Cookie"
+    return response
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000"],

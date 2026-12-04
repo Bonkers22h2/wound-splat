@@ -252,6 +252,7 @@ a { color: inherit; }
 .status-failed { background:#F8EAEA; color:#9A5353; }
 
 .auth-shell { min-height: calc(100vh - 72px); }
+.auth-shell.auth-entry { min-height: 100vh; min-height: 100dvh; }
 .auth-panel { background: #FBFCFB; }
 .auth-aside {
   background:

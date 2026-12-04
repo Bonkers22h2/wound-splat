@@ -1,4 +1,6 @@
 import './globals.css'
+import { Suspense } from 'react'
+import ClinicalSessionBoundary from './components/ClinicalSessionBoundary'
 
 export const metadata = {
   title: 'Wound-Splat',
@@ -11,7 +13,7 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body><Suspense fallback={<div role="status">Loading…</div>}><ClinicalSessionBoundary>{children}</ClinicalSessionBoundary></Suspense></body>
     </html>
   )
 }
