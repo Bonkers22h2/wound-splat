@@ -24,6 +24,11 @@ export function Icon({ name, size = 18 }) {
     menu: <><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></>,
     close: <><path d="M6 6l12 12"/><path d="M18 6 6 18"/></>,
     eyeOff: <><path d="M3 3l18 18"/><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 5.2A10.4 10.4 0 0 1 12 5c5.8 0 9.5 7 9.5 7a16.8 16.8 0 0 1-3.3 4.3"/><path d="M6.3 6.3A16.5 16.5 0 0 0 2.5 12s3.7 7 9.5 7c1.6 0 3-.4 4.3-1"/></>,
+    arrowLeft: <><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></>,
+    swap: <><path d="M7 8h11m0 0-3-3m3 3-3 3"/><path d="M17 16H6m0 0 3-3m-3 3 3 3"/></>,
+    trendDown: <><path d="M3 7l6 6 4-4 8 8"/><path d="M15 17h6v-6"/></>,
+    trendUp: <><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></>,
+    refresh: <><path d="M20 11a8 8 0 1 0 2 5.3"/><path d="M20 4v7h-7"/></>,
   }
   return <svg {...common}>{paths[name]}</svg>
 }
