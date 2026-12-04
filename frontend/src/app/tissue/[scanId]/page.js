@@ -104,11 +104,15 @@ function TissueSelection({ scanId }) {
         <section className="tissue-panel" aria-busy={busy}>
           <h2 className="card-title" style={{ marginBottom:'8px' }}>Analysis controls</h2>
           <p className="helper">Keep the selection close to the wound to exclude healthy skin and reference objects.</p>
-          <button onClick={analyse} disabled={!canAnalyse} style={{
-            width:'100%', marginTop:'14px', padding:'11px', borderRadius:'9px', fontWeight:750, fontSize:'13px',
-            border:'1px solid #0F766E', background:canAnalyse?'#0F766E':'#F1F5F9',
-            color:canAnalyse?'white':'#94A3B8', cursor:canAnalyse?'pointer':'not-allowed',
-          }}>{loading ? 'Loading saved result…' : busy ? 'Analysing…' : box ? 'Analyse tissue' : 'Select the wound first'}</button>
+          <button
+            type="button"
+            onClick={analyse}
+            disabled={!canAnalyse}
+            className="btn btn-primary btn-block"
+            style={{ marginTop: '14px' }}
+          >
+            {loading ? 'Loading saved result…' : busy ? 'Analysing…' : box ? 'Analyse tissue' : 'Select the wound first'}
+          </button>
           <p role="status" className="helper" style={{ color:matches?'#166534':'#92400E', margin:'14px 0' }}>
             {busy ? 'Analysing the selected area. Please keep this page open.' : result
               ? matches ? 'Showing the saved result for this selection.' : 'Previous result: the selection has changed. Analyse again to update the results and report.'

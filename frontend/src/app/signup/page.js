@@ -3,7 +3,6 @@ import { useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
-import Navbar from '../components/Navbar'
 import { Icon } from '../components/Icons'
 import { signup } from '@/lib/auth'
 import { getPasswordChecks, validateSignupForm } from '@/lib/authValidation.mjs'
@@ -64,224 +63,214 @@ export default function SignupPage() {
   ]
 
   return (
-    <>
-      <Navbar />
-      <main className="auth-shell">
-        <section className="auth-panel">
-          <div className="auth-form-wrap">
-            <div className="eyebrow">Create account</div>
-            <h1 className="auth-title">Join Wound-Splat</h1>
-            <p className="helper" style={{ marginBottom: '20px' }}>
-              Set up clinician access to monitor wound reconstructions and assessments.
-            </p>
+    <main className="auth-shell">
+      <section className="auth-panel">
+        <div className="auth-form-wrap">
+          <div className="auth-topbar">
+            <Link href="/" className="auth-back-link">
+              <Icon name="arrowLeft" size={15} />
+              <span>Back to home</span>
+            </Link>
+            <Link href="/" className="auth-mobile-brand">
+              <span className="brand-mark brand-mark-sm" aria-hidden="true">
+                <Image src="/wound-splat-logo.png" alt="" fill sizes="32px" />
+              </span>
+              <span>Wound-Splat</span>
+            </Link>
+          </div>
 
-            <div className="role-grid" role="group" aria-label="Account role" style={{ marginBottom: '18px' }}>
-              <button
-                type="button"
-                className={`role-card ${role === 'clinician' ? 'active' : ''}`}
-                aria-pressed={role === 'clinician'}
-              >
-                <strong>Clinician</strong>
-                <span>Manage patient queues, review 3D models, and compare visits.</span>
-              </button>
-              <button
-                type="button"
-                className={`role-card ${role === 'patient' ? 'active' : ''}`}
-                disabled
-                aria-pressed={role === 'patient'}
-              >
-                <strong>Patient</strong>
-                <span>Patient accounts are not available yet. Registration currently supports clinicians only.</span>
-              </button>
+          <div className="eyebrow">Clinician registration</div>
+          <h1 className="auth-title">Create your account</h1>
+          <p className="helper" style={{ marginBottom: '22px' }}>
+            Register for clinician access to manage patient records, monitor reconstructions, and compare longitudinal visits.
+          </p>
+
+          <form noValidate onSubmit={handleSubmit}>
+            <div className="field" style={{ marginBottom: '14px' }}>
+              <label className="label" htmlFor="signup-name">Full name</label>
+              <input
+                id="signup-name"
+                name="fullName"
+                type="text"
+                autoComplete="name"
+                className={`input ${fieldError('fullName') ? 'input-error' : ''}`}
+                value={fullName}
+                onChange={(e) => { setFullName(e.target.value); setFormError('') }}
+                onBlur={() => setTouched(prev => ({ ...prev, fullName: true }))}
+                placeholder="e.g. Dr. Elena Santos"
+                aria-invalid={Boolean(fieldError('fullName'))}
+                aria-describedby={fieldError('fullName') ? 'signup-name-error' : undefined}
+              />
+              {fieldError('fullName') && (
+                <span id="signup-name-error" className="field-error">{fieldError('fullName')}</span>
+              )}
             </div>
-            {fieldError('role') && (
-              <span className="field-error" style={{ marginBottom: '12px' }}>{fieldError('role')}</span>
+
+            <div className="field" style={{ marginBottom: '14px' }}>
+              <label className="label" htmlFor="signup-email">Email address</label>
+              <input
+                id="signup-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                className={`input ${fieldError('email') ? 'input-error' : ''}`}
+                value={email}
+                onChange={(e) => { setEmail(e.target.value); setFormError('') }}
+                onBlur={() => setTouched(prev => ({ ...prev, email: true }))}
+                placeholder="name@clinic.ph"
+                aria-invalid={Boolean(fieldError('email'))}
+                aria-describedby={fieldError('email') ? 'signup-email-error' : undefined}
+              />
+              {fieldError('email') && (
+                <span id="signup-email-error" className="field-error">{fieldError('email')}</span>
+              )}
+            </div>
+
+            <div className="field" style={{ marginBottom: '12px' }}>
+              <label className="label" htmlFor="signup-password">Password</label>
+              <div className="password-wrap">
+                <input
+                  id="signup-password"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  className={`input ${fieldError('password') ? 'input-error' : ''}`}
+                  value={password}
+                  onChange={(e) => { setPassword(e.target.value); setFormError('') }}
+                  onBlur={() => setTouched(prev => ({ ...prev, password: true }))}
+                  placeholder="Create a strong password"
+                  aria-invalid={Boolean(fieldError('password'))}
+                  aria-describedby={fieldError('password') ? 'signup-password-error' : 'signup-password-rules'}
+                />
+                <button
+                  type="button"
+                  className="password-toggle"
+                  onClick={() => setShowPassword(prev => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  <Icon name={showPassword ? 'eyeOff' : 'eye'} size={16} />
+                </button>
+              </div>
+              {fieldError('password') && (
+                <span id="signup-password-error" className="field-error">{fieldError('password')}</span>
+              )}
+              <div id="signup-password-rules" className="password-checklist" aria-label="Password requirements">
+                {checkItems.map(([key, label]) => (
+                  <span key={key} className={`check-item ${checks[key] ? 'met' : ''}`}>
+                    <Icon name="check" size={12} />
+                    {label}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="field" style={{ marginBottom: '14px' }}>
+              <label className="label" htmlFor="signup-confirm">Confirm password</label>
+              <div className="password-wrap">
+                <input
+                  id="signup-confirm"
+                  name="confirmPassword"
+                  type={showConfirm ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  className={`input ${fieldError('confirmPassword') ? 'input-error' : ''}`}
+                  value={confirmPassword}
+                  onChange={(e) => { setConfirmPassword(e.target.value); setFormError('') }}
+                  onBlur={() => setTouched(prev => ({ ...prev, confirmPassword: true }))}
+                  placeholder="Re-enter your password"
+                  aria-invalid={Boolean(fieldError('confirmPassword'))}
+                  aria-describedby={fieldError('confirmPassword') ? 'signup-confirm-error' : undefined}
+                />
+                <button
+                  type="button"
+                  className="password-toggle"
+                  onClick={() => setShowConfirm(prev => !prev)}
+                  aria-label={showConfirm ? 'Hide confirm password' : 'Show confirm password'}
+                >
+                  <Icon name={showConfirm ? 'eyeOff' : 'eye'} size={16} />
+                </button>
+              </div>
+              {fieldError('confirmPassword') && (
+                <span id="signup-confirm-error" className="field-error">{fieldError('confirmPassword')}</span>
+              )}
+            </div>
+
+            <div style={{ marginBottom: '18px' }}>
+              <label className="checkbox-field" htmlFor="signup-terms">
+                <input
+                  id="signup-terms"
+                  type="checkbox"
+                  checked={acceptedTerms}
+                  onChange={(e) => {
+                    setAcceptedTerms(e.target.checked)
+                    setTouched(prev => ({ ...prev, acceptedTerms: true }))
+                  }}
+                />
+                <span>
+                  I understand Wound-Splat is a clinical decision-support tool and not an automated diagnosis system.
+                </span>
+              </label>
+              {fieldError('acceptedTerms') && (
+                <span className="field-error" style={{ marginTop: '6px' }}>{fieldError('acceptedTerms')}</span>
+              )}
+            </div>
+
+            {formError && (
+              <div className="notice notice-error" role="alert" style={{ marginBottom: '16px' }}>
+                {formError}
+              </div>
             )}
 
-            <form noValidate onSubmit={handleSubmit}>
-              <div className="field" style={{ marginBottom: '14px' }}>
-                <label className="label" htmlFor="signup-name">Full name</label>
-                <input
-                  id="signup-name"
-                  name="fullName"
-                  type="text"
-                  autoComplete="name"
-                  className={`input ${fieldError('fullName') ? 'input-error' : ''}`}
-                  value={fullName}
-                  onChange={(e) => { setFullName(e.target.value); setFormError('') }}
-                  onBlur={() => setTouched(prev => ({ ...prev, fullName: true }))}
-                  placeholder={role === 'clinician' ? 'e.g. Dr. Elena Santos' : 'e.g. Maria Santos'}
-                  aria-invalid={Boolean(fieldError('fullName'))}
-                  aria-describedby={fieldError('fullName') ? 'signup-name-error' : undefined}
-                />
-                {fieldError('fullName') && (
-                  <span id="signup-name-error" className="field-error">{fieldError('fullName')}</span>
-                )}
-              </div>
+            <button
+              type="submit"
+              className="btn btn-primary btn-block"
+              disabled={submitting}
+            >
+              <Icon name="shield" size={16} />
+              {submitting ? 'Creating account…' : 'Create clinician account'}
+            </button>
+          </form>
 
-              <div className="grid-2" style={{ marginBottom: '14px' }}>
-                <div className="field">
-                  <label className="label" htmlFor="signup-email">Email address</label>
-                  <input
-                    id="signup-email"
-                    name="email"
-                    type="email"
-                    autoComplete="email"
-                    className={`input ${fieldError('email') ? 'input-error' : ''}`}
-                    value={email}
-                    onChange={(e) => { setEmail(e.target.value); setFormError('') }}
-                    onBlur={() => setTouched(prev => ({ ...prev, email: true }))}
-                    placeholder="name@clinic.ph"
-                    aria-invalid={Boolean(fieldError('email'))}
-                    aria-describedby={fieldError('email') ? 'signup-email-error' : undefined}
-                  />
-                  {fieldError('email') && (
-                    <span id="signup-email-error" className="field-error">{fieldError('email')}</span>
-                  )}
-                </div>
-
-              </div>
-
-              <div className="field" style={{ marginBottom: '12px' }}>
-                <label className="label" htmlFor="signup-password">Password</label>
-                <div className="password-wrap">
-                  <input
-                    id="signup-password"
-                    name="password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    className={`input ${fieldError('password') ? 'input-error' : ''}`}
-                    value={password}
-                    onChange={(e) => { setPassword(e.target.value); setFormError('') }}
-                    onBlur={() => setTouched(prev => ({ ...prev, password: true }))}
-                    placeholder="Create a strong password"
-                    aria-invalid={Boolean(fieldError('password'))}
-                    aria-describedby={fieldError('password') ? 'signup-password-error' : 'signup-password-rules'}
-                  />
-                  <button
-                    type="button"
-                    className="password-toggle"
-                    onClick={() => setShowPassword(prev => !prev)}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  >
-                    <Icon name={showPassword ? 'eyeOff' : 'eye'} size={16} />
-                  </button>
-                </div>
-                {fieldError('password') && (
-                  <span id="signup-password-error" className="field-error">{fieldError('password')}</span>
-                )}
-                <div id="signup-password-rules" className="password-checklist" aria-label="Password requirements">
-                  {checkItems.map(([key, label]) => (
-                    <span key={key} className={`check-item ${checks[key] ? 'met' : ''}`}>
-                      <Icon name="check" size={12} />
-                      {label}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              <div className="field" style={{ marginBottom: '14px' }}>
-                <label className="label" htmlFor="signup-confirm">Confirm password</label>
-                <div className="password-wrap">
-                  <input
-                    id="signup-confirm"
-                    name="confirmPassword"
-                    type={showConfirm ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    className={`input ${fieldError('confirmPassword') ? 'input-error' : ''}`}
-                    value={confirmPassword}
-                    onChange={(e) => { setConfirmPassword(e.target.value); setFormError('') }}
-                    onBlur={() => setTouched(prev => ({ ...prev, confirmPassword: true }))}
-                    placeholder="Re-enter your password"
-                    aria-invalid={Boolean(fieldError('confirmPassword'))}
-                    aria-describedby={fieldError('confirmPassword') ? 'signup-confirm-error' : undefined}
-                  />
-                  <button
-                    type="button"
-                    className="password-toggle"
-                    onClick={() => setShowConfirm(prev => !prev)}
-                    aria-label={showConfirm ? 'Hide confirm password' : 'Show confirm password'}
-                  >
-                    <Icon name={showConfirm ? 'eyeOff' : 'eye'} size={16} />
-                  </button>
-                </div>
-                {fieldError('confirmPassword') && (
-                  <span id="signup-confirm-error" className="field-error">{fieldError('confirmPassword')}</span>
-                )}
-              </div>
-
-              <div style={{ marginBottom: '18px' }}>
-                <label className="checkbox-field" htmlFor="signup-terms">
-                  <input
-                    id="signup-terms"
-                    type="checkbox"
-                    checked={acceptedTerms}
-                    onChange={(e) => {
-                      setAcceptedTerms(e.target.checked)
-                      setTouched(prev => ({ ...prev, acceptedTerms: true }))
-                    }}
-                  />
-                  <span>
-                    I understand Wound-Splat is a clinical decision-support tool and not an automated diagnosis system.
-                  </span>
-                </label>
-                {fieldError('acceptedTerms') && (
-                  <span className="field-error" style={{ marginTop: '6px' }}>{fieldError('acceptedTerms')}</span>
-                )}
-              </div>
-
-              {formError && (
-                <div className="notice notice-error" role="alert" style={{ marginBottom: '16px' }}>
-                  {formError}
-                </div>
-              )}
-
-              <button
-                type="submit"
-                className="btn btn-primary btn-block"
-                disabled={submitting}
-              >
-                <Icon name="shield" size={16} />
-                {submitting ? 'Creating account…' : 'Create account'}
-              </button>
-            </form>
-
-            <p className="auth-switch helper">
+          <div className="auth-footer-links">
+            <p className="helper">
               Already have an account?{' '}
               <Link href="/login" className="auth-inline-link">Sign in</Link>
             </p>
-          </div>
-        </section>
-
-        <aside className="auth-aside">
-          <div className="auth-aside-brand">
-            <span className="brand-mark">
-              <Image src="/wound-splat-logo.png" alt="" fill sizes="38px" />
-            </span>
-            <span>Wound-Splat</span>
-          </div>
-          <div>
-            <div className="auth-aside-kicker">Structured care workflow</div>
-            <h2>Track every wound assessment from capture to review.</h2>
-            <p className="auth-aside-copy">
-              Built for coordinated diabetic foot ulcer documentation with calibrated 3D views and tissue breakdowns.
+            <p className="helper">
+              Patients do not need an account —{' '}
+              <Link href="/patient" className="auth-inline-link">access scans with a patient code</Link>
             </p>
           </div>
-          <div className="auth-steps">
-            {[
-              ['01', 'Patients', 'Organized records & upload status'],
-              ['02', 'Assessments', 'Queue progress & calibration flags'],
-              ['03', 'Shortcuts', 'Direct access to 3D & tissue views'],
-            ].map(([num, title, desc]) => (
-              <div key={num} className="auth-step-item">
-                <span>{num}</span>
-                <strong>{title}</strong>
-                <p>{desc}</p>
-              </div>
-            ))}
-          </div>
-        </aside>
-      </main>
-    </>
+        </div>
+      </section>
+
+      <aside className="auth-aside">
+        <Link href="/" className="auth-aside-brand">
+          <span className="brand-mark">
+            <Image src="/wound-splat-logo.png" alt="" fill sizes="38px" />
+          </span>
+          <span>Wound-Splat</span>
+        </Link>
+        <div>
+          <div className="auth-aside-kicker">Structured care workflow</div>
+          <h2>Track every wound assessment from capture to review.</h2>
+          <p className="auth-aside-copy">
+            Built for diabetic foot ulcer documentation with calibrated 3D views, tissue breakdowns, and visit comparisons.
+          </p>
+        </div>
+        <div className="auth-steps">
+          {[
+            ['01', 'Patients', 'Organized records & upload status'],
+            ['02', 'Assessments', 'Queue progress & calibration flags'],
+            ['03', 'Longitudinal', 'Compare healing across visits'],
+          ].map(([num, title, desc]) => (
+            <div key={num} className="auth-step-item">
+              <span>{num}</span>
+              <strong>{title}</strong>
+              <p>{desc}</p>
+            </div>
+          ))}
+        </div>
+      </aside>
+    </main>
   )
 }
