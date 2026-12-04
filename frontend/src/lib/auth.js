@@ -3,6 +3,7 @@
 // FastAPI owns the session cookie; this module caches the public doctor profile.
 
 import { authApi } from './api'
+import { notifySessionChange } from './sessionGuard.mjs'
 
 const listeners = new Set()
 let currentSession = null
@@ -28,6 +29,11 @@ function setSession(nextSession) {
   currentSession = nextSession
   hasHydrated = true
   notify()
+}
+
+// Only a fresh /auth/me result from the root session boundary calls this.
+export function acceptVerifiedSession(doctor) {
+  setSession(toSession(doctor))
 }
 
 export function getSessionSnapshot() {
@@ -74,6 +80,7 @@ export async function hydrateSession() {
 export async function login({ email, password }) {
   const session = toSession(await authApi.login({ email, password }))
   setSession(session)
+  notifySessionChange()
   return session
 }
 
@@ -88,5 +95,6 @@ export async function logout() {
     await authApi.logout()
   } finally {
     setSession(null)
+    notifySessionChange()
   }
 }

@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import Navbar from '../components/Navbar'
 import { Icon } from '../components/Icons'
 import { extractErrorMessage, patientApi, scanApi } from '@/lib/api'
@@ -14,6 +14,7 @@ import {
 
 export default function AdminPage() {
   const router = useRouter()
+  const params = useSearchParams()
   const session = useSyncExternalStore(
     subscribeAuth,
     getSessionSnapshot,
@@ -28,7 +29,8 @@ export default function AdminPage() {
   const [messageIsError, setMessageIsError] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [refreshTick, setRefreshTick] = useState(0)
-  const [tab, setTab] = useState('queue')
+  const tab = ['queue', 'patients', 'register'].includes(params.get('tab')) ? params.get('tab') : 'queue'
+  const setTab = value => router.push(`/admin?tab=${value}`, { scroll: false })
   const [query, setQuery] = useState('')
 
   const createPatient = async () => {
@@ -167,7 +169,7 @@ export default function AdminPage() {
                           ) : '—'}
                         </td>
                         <td className="muted">{scan.created_at ? new Date(scan.created_at).toLocaleString() : '—'}</td>
-                        <td>{scan.status === 'rendered' ? <Link href={`/viewer/${scan.id}`} className="btn btn-secondary" style={{ minHeight:'34px', padding:'6px 10px' }}>Review</Link> : ''}</td>
+                        <td>{scan.status === 'rendered' ? <Link href={`/longitudinal?scan=${encodeURIComponent(scan.id)}`} className="btn btn-secondary" style={{ minHeight:'34px', padding:'6px 10px' }}>Review</Link> : ''}</td>
                       </tr>
                     ))}
                   </tbody></table>
@@ -192,7 +194,7 @@ export default function AdminPage() {
                       <td style={{ color:'#0F766E', fontWeight:750, fontFamily:'ui-monospace, monospace' }}>{p.patient_code}</td>
                       <td className="muted">{p.created_at ? new Date(p.created_at).toLocaleDateString() : '—'}</td>
                       <td><span className="status status-rendered">Active</span></td>
-                      <td><button className="btn btn-secondary" style={{ minHeight:'34px', padding:'6px 10px' }}>Open record</button></td>
+                      <td><Link href={`/longitudinal?patient=${encodeURIComponent(p.id)}`} className="btn btn-secondary" style={{ minHeight:'34px', padding:'6px 10px' }}>Open record</Link></td>
                     </tr>
                   ))}
                 </tbody></table></div>

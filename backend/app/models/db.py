@@ -49,7 +49,18 @@ class Scan(Base):
 
     patient = relationship("Patient", back_populates="scans")
     measurements = relationship("Measurement", back_populates="scan", uselist=False)
+    demo_measurement = relationship("DemoMeasurement", uselist=False)
     tissue_result = relationship("TissueResult", back_populates="scan", uselist=False)
+
+class PatientOwnership(Base):
+    """One owner per patient; absent ownership means no clinical access.
+
+    A separate table upgrades existing databases without rewriting patient or
+    scan records. Legacy assignment is an explicit administrative operation.
+    """
+    __tablename__ = "patient_ownership"
+    patient_id = Column(String, ForeignKey("patients.id"), primary_key=True)
+    doctor_id = Column(String, ForeignKey("doctors.id"), nullable=False, index=True)
 
 class Measurement(Base):
     __tablename__ = "measurements"
@@ -62,6 +73,17 @@ class Measurement(Base):
     height_cm = Column(Float, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     scan = relationship("Scan", back_populates="measurements")
+
+class DemoMeasurement(Base):
+    """Synthetic UI-only samples; never calibration, clinical data, or PDF input."""
+    __tablename__ = "demo_measurements"
+    scan_id = Column(String, ForeignKey("scans.id"), primary_key=True)
+    surface_area_cm2 = Column(Float, nullable=False)
+    volume_cm3 = Column(Float, nullable=False)
+    max_depth_mm = Column(Float, nullable=False)
+    width_cm = Column(Float, nullable=False)
+    height_cm = Column(Float, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
 
 class TissueResult(Base):
     """Tissue-type breakdown for one scan.

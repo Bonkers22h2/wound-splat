@@ -8,7 +8,8 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.database import Base, get_db
-from app.models.db import Patient, Scan, ScanStatus, TissueResult
+from app.models.db import Doctor, Patient, PatientOwnership, Scan, ScanStatus, TissueResult
+from app.routes.auth import get_current_doctor
 from app.routes import tissue
 from app.services.tissue_service import TissueError
 
@@ -37,6 +38,10 @@ def client(tmp_path, monkeypatch):
     processing = Scan(id="scan-busy", patient=patient, video_filename="v.mp4",
                       video_path="/v.mp4", status=ScanStatus.PROCESSING)
     session.add_all([patient, rendered, processing])
+    doctor = Doctor(id='tissue-doctor', full_name='Test Doctor', email='tissue@example.com', password_hash='unused')
+    session.add(doctor)
+    session.flush()
+    session.add(PatientOwnership(patient_id=patient.id, doctor_id=doctor.id))
     session.commit()
 
     frames = tmp_path / "data" / "scan_scan-done" / "input"
@@ -50,6 +55,7 @@ def client(tmp_path, monkeypatch):
     app = FastAPI()
     app.include_router(tissue.router, prefix="/scans")
     app.dependency_overrides[get_db] = lambda: session
+    app.dependency_overrides[get_current_doctor] = lambda: doctor
     yield TestClient(app), session
 
 

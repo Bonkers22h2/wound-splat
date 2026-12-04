@@ -3,7 +3,6 @@ import { Suspense, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { useRouter, useSearchParams } from 'next/navigation'
-import Navbar from '../components/Navbar'
 import { Icon } from '../components/Icons'
 import { login } from '@/lib/auth'
 import { sanitizeNextPath, validateLoginForm } from '@/lib/authValidation.mjs'
@@ -15,7 +14,6 @@ function LoginContent() {
   const loggedOut = searchParams.get('loggedOut') === '1'
   const nextPath = sanitizeNextPath(searchParams.get('next'))
 
-  const [role, setRole] = useState('clinician')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -26,11 +24,6 @@ function LoginContent() {
 
   const validation = validateLoginForm({ email, password })
   const fieldError = (name) => ((submitted || touched[name]) ? validation.errors[name] : '')
-
-  const handleRoleSelect = (nextRole) => {
-    setRole(nextRole)
-    setFormError('')
-  }
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -50,7 +43,7 @@ function LoginContent() {
   }
 
   return (
-    <main className="auth-shell">
+    <main className="auth-shell auth-entry">
       <section className="auth-panel">
         <div className="auth-form-wrap">
           <div className="eyebrow">Account access</div>
@@ -71,27 +64,6 @@ function LoginContent() {
             </div>
           )}
 
-          <div className="role-grid" role="group" aria-label="Account role preference" style={{ marginBottom: '18px' }}>
-            <button
-              type="button"
-              className={`role-card ${role === 'clinician' ? 'active' : ''}`}
-              onClick={() => handleRoleSelect('clinician')}
-              aria-pressed={role === 'clinician'}
-            >
-              <strong>Clinician</strong>
-              <span>Review 3D reconstructions, measurements, and patient queues.</span>
-            </button>
-            <button
-              type="button"
-              className={`role-card ${role === 'patient' ? 'active' : ''}`}
-              onClick={() => handleRoleSelect('patient')}
-              aria-pressed={role === 'patient'}
-            >
-              <strong>Patient</strong>
-              <span>Upload wound videos and follow healing updates over time.</span>
-            </button>
-          </div>
-
           <form noValidate onSubmit={handleSubmit}>
             <div className="field" style={{ marginBottom: '14px' }}>
               <label className="label" htmlFor="login-email">Email address</label>
@@ -104,7 +76,7 @@ function LoginContent() {
                 value={email}
                 onChange={(e) => { setEmail(e.target.value); setFormError('') }}
                 onBlur={() => setTouched(prev => ({ ...prev, email: true }))}
-                placeholder={role === 'clinician' ? 'dr.santos@metrocare.ph' : 'maria.santos@example.com'}
+                placeholder="name@clinic.ph"
                 aria-invalid={Boolean(fieldError('email'))}
                 aria-describedby={fieldError('email') ? 'login-email-error' : undefined}
               />
@@ -162,7 +134,7 @@ function LoginContent() {
           <div className="auth-demo-box">
             <div className="auth-demo-head">
               <strong>Authenticated clinician access</strong>
-              <span>Sessions are verified by FastAPI using an HttpOnly cookie (12-hour limit).</span>
+              <span>Sign in with your clinician account to access the workspace.</span>
             </div>
           </div>
 
@@ -208,7 +180,6 @@ function LoginContent() {
 export default function LoginPage() {
   return (
     <>
-      <Navbar />
       <Suspense fallback={
         <main className="page">
           <div className="page-container">

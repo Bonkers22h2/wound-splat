@@ -5,11 +5,11 @@ import { useRouter } from 'next/navigation'
 import Navbar from '../components/Navbar'
 import { Icon } from '../components/Icons'
 import { dashboardApi } from '@/lib/api'
+import { standaloneHref } from '@/lib/scanNavigation.mjs'
 import {
   clearSession,
   getServerSessionSnapshot,
   getSessionSnapshot,
-  logout,
   subscribeAuth,
 } from '@/lib/auth'
 
@@ -54,11 +54,6 @@ export default function DashboardPage() {
     setRefreshTick(t => t + 1)
   }
 
-  const handleLogout = async () => {
-    await logout()
-    router.push('/login?loggedOut=1')
-  }
-
   const patients = summary?.patients || []
   const assessments = summary?.assessments || []
   const stats = summary?.stats || {
@@ -73,7 +68,7 @@ export default function DashboardPage() {
   }
 
   const latestRendered = assessments.find(item => item.status === 'rendered')
-  const previewScanId = latestRendered?.id || 'demo-scan-001'
+  const previewScanId = latestRendered?.id
 
   const assessmentCountByPatient = assessments.reduce((acc, scan) => {
     acc[scan.patient_id] = (acc[scan.patient_id] || 0) + 1
@@ -94,13 +89,13 @@ export default function DashboardPage() {
       icon: 'activity',
     },
     {
-      href: `/viewer/${previewScanId}`,
+      href: previewScanId ? `/longitudinal?scan=${encodeURIComponent(previewScanId)}` : '/longitudinal',
       title: '3D Wound Viewer',
       description: 'Inspect point clouds, smooth meshes, and calibrated metrics.',
       icon: 'eye',
     },
     {
-      href: `/tissue/${previewScanId}`,
+      href: previewScanId ? standaloneHref('tissue', previewScanId, '/dashboard') : '/longitudinal',
       title: 'Tissue Analysis',
       description: 'Select wound boundaries and review granulation, fibrin, and callus.',
       icon: 'layers',
@@ -144,12 +139,7 @@ export default function DashboardPage() {
               >
                 {loading ? 'Refreshing…' : 'Refresh'}
               </button>
-              {session ? (
-                <button type="button" className="btn btn-secondary" onClick={handleLogout}>
-                  <Icon name="logout" size={16} />
-                  Sign out
-                </button>
-              ) : (
+              {!session && (
                 <Link href="/login" className="btn btn-primary">
                   <Icon name="lock" size={16} />
                   Sign in
@@ -229,7 +219,7 @@ export default function DashboardPage() {
             </div>
             <div className="shortcut-grid">
               {shortcuts.map(item => (
-                <Link key={item.href} href={item.href} className="shortcut-card">
+                <Link key={item.title} href={item.href} className="shortcut-card">
                   <div className="shortcut-top">
                     <span className="shortcut-icon"><Icon name={item.icon} size={18} /></span>
                     <span className="shortcut-arrow"><Icon name="arrowRight" size={16} /></span>
@@ -332,8 +322,8 @@ export default function DashboardPage() {
                           <td>
                             {scan.status === 'rendered' ? (
                               <div className="assessment-actions">
-                                <Link href={`/viewer/${scan.id}`} className="dashboard-card-link">3D</Link>
-                                <Link href={`/tissue/${scan.id}`} className="dashboard-card-link">Tissue</Link>
+                                <Link href={standaloneHref('viewer', scan.id, '/dashboard')} className="dashboard-card-link">3D</Link>
+                                <Link href={standaloneHref('tissue', scan.id, '/dashboard')} className="dashboard-card-link">Tissue</Link>
                               </div>
                             ) : (
                               <span className="muted">—</span>

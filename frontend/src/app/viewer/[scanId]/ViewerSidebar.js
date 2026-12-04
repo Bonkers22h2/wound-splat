@@ -1,4 +1,6 @@
 'use client'
+import Link from 'next/link'
+import { returnDestination, standaloneHref } from '@/lib/scanNavigation.mjs'
 import { scanUrls } from '@/lib/api'
 import { COLORS } from '@/lib/theme'
 
@@ -88,6 +90,7 @@ function ReconstructionQuality({ measurements }) {
 // Right-hand sidebar: measurements, quality, view-mode toggles, and downloads.
 export default function ViewerSidebar({
   scanId,
+  returnTo,
   measurements,
   splatView,
   splatLoading,
@@ -99,11 +102,14 @@ export default function ViewerSidebar({
   fullLoading,
   onToggleFullScene,
 }) {
+  const back = returnDestination(returnTo, scanId, false)
+  const viewerHref = standaloneHref('viewer', scanId, back.href)
   return (
     <div style={{
       width: '320px', background: 'white', borderLeft: `1px solid ${COLORS.border}`,
       padding: '22px', overflowY: 'auto',
     }}>
+      <Link href={back.href} style={{ display: 'block', marginBottom: '18px', color: COLORS.primary, fontWeight: 700 }}>← {back.label}</Link>
       <h2 style={{ fontWeight: 700, fontSize: '16px', marginBottom: '0.5rem' }}>3D Wound View</h2>
       <p style={{ color: COLORS.textMuted, fontSize: '13px', marginBottom: '1.5rem' }}>
         Scan ID: {scanId?.slice(0, 8)}...
@@ -140,12 +146,12 @@ export default function ViewerSidebar({
         {fullLoading ? 'Loading full scene…' : (fullScene ? 'Show Wound Only' : 'Show Full Scene')}
       </button>
 
-      <a
-        href={`/tissue/${scanId}`}
+      <Link
+        href={standaloneHref('tissue', scanId, viewerHref)}
         style={{ ...toggleButtonStyle(false, false), textDecoration: 'none' }}
       >
         Analyse Tissue Types
-      </a>
+      </Link>
 
       <a
         href={scanUrls.reportPdf(scanId)}
@@ -158,8 +164,8 @@ export default function ViewerSidebar({
       >
         Download Report PDF
       </a>
-      <a
-        href="/patient"
+      <Link
+        href={back.href}
         style={{
           display: 'block', background: 'white', color: '#374151',
           padding: '10px', borderRadius: '8px', textAlign: 'center',
@@ -167,8 +173,8 @@ export default function ViewerSidebar({
           border: `1px solid ${COLORS.border}`,
         }}
       >
-        Back to Portal
-      </a>
+        {back.label}
+      </Link>
     </div>
   )
 }

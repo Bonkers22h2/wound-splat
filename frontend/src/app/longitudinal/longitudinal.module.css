@@ -1,0 +1,43 @@
+.review { min-width: 0; }
+.notice { padding: 18px; color: #475569; font-size: 13px; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.patientSelect { display: grid; gap: 5px; font-size: 11px; color: #475569; }
+.patientSelect select { max-width: 280px; }
+.viewer { position: relative; height: 370px; min-width: 0; background: #0a0f0d; overflow: hidden; }
+.canvas { position: absolute; inset: 0; }
+.viewerTitle { position: absolute; top: 10px; left: 12px; right: 12px; color: white; display: flex; justify-content: space-between; gap: 8px; font-size: 11px; pointer-events: none; }
+.viewerTitle a { color: #99f6e4; pointer-events: auto; }
+.viewerNotice { position: absolute; inset: 60px 20px; display: grid; place-content: center; color: #cbd5e1; font-size: 13px; text-align: center; pointer-events: none; }
+.rotation { position: absolute; top: 40px; left: 10px; display: flex; gap: 4px; flex-wrap: wrap; max-width: calc(100% - 20px); }
+.rotation span { display: flex; gap: 2px; }
+.rotation button, .viewModes button { padding: 6px 8px; border: 1px solid #45615b; border-radius: 5px; background: #0b221ee6; color: #dcfce7; font-size: 10px; cursor: pointer; }
+.viewModes { position: absolute; bottom: 30px; left: 10px; right: 10px; display: flex; justify-content: center; gap: 5px; flex-wrap: wrap; }
+.viewModes button[aria-pressed=true] { background: #0f766e; }
+.viewModes button:disabled { opacity: .5; cursor: wait; }
+.gestureHint { position: absolute; bottom: 8px; left: 0; right: 0; color: #cbd5e1; font-size: 9px; text-align: center; pointer-events: none; }
+.sideStage { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); background: #0a0f0d; }
+.sideStage > * + * { border-left: 1px solid #334155; }
+.placeholder { display: grid; place-content: center; padding: 30px; color: #cbd5e1; font-size: 13px; text-align: center; min-height: 250px; }
+.tissueEditor { padding: 16px; background: #f8fafc; border-top: 1px solid #e2e8f0; }
+.tissueEditor :global(.tissue-layout) { grid-template-columns: minmax(0,1fr) minmax(230px,.6fr); }
+.tissueEditor :global(.page-header) { margin-top: 0 !important; }
+.tissueEditor :global(.page-title) { font-size: 22px; }
+.overlay { position: relative; height: 370px; background: #030712; }
+.overlay img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.overlayControl { position: absolute; z-index: 2; bottom: 12px; left: 20%; right: 20%; display: grid; gap: 6px; padding: 10px; background: #0f172ae6; color: white; border-radius: 8px; font-size: 11px; text-align: center; }
+.overlayControl input { width: 100%; }
+.review :global(.timeline-track) { overflow-x: auto; }
+.review :global(.timeline-stop) { min-width: 150px; }
+.review :global(.comparison-toolbar) { height: auto; min-height: 52px; flex-wrap: wrap; gap: 8px; }
+.review :global(.view-tabs) { flex-wrap: wrap; }
+.review :global(.view-tabs button:disabled) { opacity: .45; cursor: not-allowed; }
+.review :global(.measurement-table) { overflow-x: auto; }
+.review :global(.measurement-row) { min-width: 620px; }
+.review :global(.delta-values) { flex-wrap: wrap; }
+@media(max-width: 760px) {
+  .sideStage { grid-template-columns: 1fr; }
+  .sideStage > * + * { border-left: 0; border-top: 1px solid #334155; }
+  .viewer { height: 340px; }
+  .tissueEditor :global(.tissue-layout) { grid-template-columns: 1fr; }
+  .overlayControl { left: 10px; right: 10px; }
+}

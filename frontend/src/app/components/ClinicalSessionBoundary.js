@@ -1,0 +1,37 @@
+'use client'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { usePathname } from 'next/navigation'
+import { authApi } from '@/lib/api'
+import { acceptVerifiedSession } from '@/lib/auth'
+import { watchSession } from '@/lib/sessionGuard.mjs'
+
+export default function ClinicalSessionBoundary({ children }) {
+  const pathname = usePathname()
+  const isPublic = ['/', '/login', '/signup'].includes(pathname)
+  const [state, setState] = useState({ phase: 'checking', doctor: null })
+  const watcher = useRef(null)
+  useEffect(() => {
+    watcher.current = watchSession(window, authApi.me, next => {
+      if (next.phase === 'ready' || next.phase === 'signed-out') acceptVerifiedSession(next.doctor)
+      setState(next)
+    })
+    return () => watcher.current.dispose()
+  }, [])
+  useEffect(() => {
+    if (!isPublic && state.phase === 'signed-out') {
+      window.location.replace(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`)
+    }
+  }, [isPublic, state.phase])
+
+  if (isPublic) return children
+  return <>
+    {state.phase !== 'ready' && <div className="empty" role="status">
+      {state.phase === 'error' ? <>Session could not be verified. <button className="btn btn-secondary" onClick={() => watcher.current?.check()}>Retry</button></> : 'Checking your session…'}
+    </div>}
+    {/* Keep same-account in-progress selections during a focus check, but
+        conceal them until verified. A different doctor gets a fresh subtree. */}
+    {state.doctor && <div hidden={state.phase !== 'ready'}>
+      <Fragment key={state.doctor.id}>{children}</Fragment>
+    </div>}
+  </>
+}

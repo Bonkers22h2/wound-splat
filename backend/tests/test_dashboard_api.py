@@ -17,7 +17,7 @@ from sqlalchemy.pool import StaticPool
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.database import Base, get_db  # noqa: E402
-from app.models.db import Measurement, Patient, Scan, ScanStatus  # noqa: E402
+from app.models.db import Doctor, Measurement, Patient, PatientOwnership, Scan, ScanStatus  # noqa: E402
 from main import app  # noqa: E402
 
 
@@ -83,6 +83,9 @@ def _seed(session):
         max_depth_mm=5.5, width_cm=2.4, height_cm=1.9,
     )
     session.add_all([*patients, *scans, measurement])
+    session.flush()
+    doctor_id = session.query(Doctor).one().id
+    session.add_all([PatientOwnership(patient_id=p.id, doctor_id=doctor_id) for p in patients])
     session.commit()
 
 

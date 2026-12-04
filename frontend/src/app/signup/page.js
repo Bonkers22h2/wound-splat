@@ -3,7 +3,6 @@ import { useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
-import Navbar from '../components/Navbar'
 import { Icon } from '../components/Icons'
 import { signup } from '@/lib/auth'
 import { getPasswordChecks, validateSignupForm } from '@/lib/authValidation.mjs'
@@ -65,8 +64,7 @@ export default function SignupPage() {
 
   return (
     <>
-      <Navbar />
-      <main className="auth-shell">
+      <main className="auth-shell auth-entry">
         <section className="auth-panel">
           <div className="auth-form-wrap">
             <div className="eyebrow">Create account</div>
@@ -74,29 +72,6 @@ export default function SignupPage() {
             <p className="helper" style={{ marginBottom: '20px' }}>
               Set up clinician access to monitor wound reconstructions and assessments.
             </p>
-
-            <div className="role-grid" role="group" aria-label="Account role" style={{ marginBottom: '18px' }}>
-              <button
-                type="button"
-                className={`role-card ${role === 'clinician' ? 'active' : ''}`}
-                aria-pressed={role === 'clinician'}
-              >
-                <strong>Clinician</strong>
-                <span>Manage patient queues, review 3D models, and compare visits.</span>
-              </button>
-              <button
-                type="button"
-                className={`role-card ${role === 'patient' ? 'active' : ''}`}
-                disabled
-                aria-pressed={role === 'patient'}
-              >
-                <strong>Patient</strong>
-                <span>Patient accounts are not available yet. Registration currently supports clinicians only.</span>
-              </button>
-            </div>
-            {fieldError('role') && (
-              <span className="field-error" style={{ marginBottom: '12px' }}>{fieldError('role')}</span>
-            )}
 
             <form noValidate onSubmit={handleSubmit}>
               <div className="field" style={{ marginBottom: '14px' }}>
@@ -110,7 +85,7 @@ export default function SignupPage() {
                   value={fullName}
                   onChange={(e) => { setFullName(e.target.value); setFormError('') }}
                   onBlur={() => setTouched(prev => ({ ...prev, fullName: true }))}
-                  placeholder={role === 'clinician' ? 'e.g. Dr. Elena Santos' : 'e.g. Maria Santos'}
+                  placeholder="e.g. Dr. Elena Santos"
                   aria-invalid={Boolean(fieldError('fullName'))}
                   aria-describedby={fieldError('fullName') ? 'signup-name-error' : undefined}
                 />
@@ -119,7 +94,7 @@ export default function SignupPage() {
                 )}
               </div>
 
-              <div className="grid-2" style={{ marginBottom: '14px' }}>
+              <div style={{ marginBottom: '14px' }}>
                 <div className="field">
                   <label className="label" htmlFor="signup-email">Email address</label>
                   <input
