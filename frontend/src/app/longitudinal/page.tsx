@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import Link from 'next/link'
 import Navbar from '../components/Navbar'
 import { Icon } from '../components/Icons'
 import {
@@ -8,6 +9,11 @@ import {
   type WoundMeasurements,
   type WoundScan,
 } from '@/lib/longitudinalFixtures'
+import useLongitudinal, {
+  formatShortDate,
+  toDisplayScan,
+  type MetricStatPoint,
+} from './useLongitudinal'
 
 type ViewMode = 'side' | 'overlay'
 
@@ -33,84 +39,177 @@ const TISSUES = [
   { key: 'callus_percent', label: 'Callus', color: '#2878A8' },
 ] as const
 
-function computeDelta(base: number, current: number) {
+function computeDelta(base: number | null | undefined, current: number | null | undefined) {
+  if (base == null || current == null) return { diff: null as number | null, pct: null as number | null }
   const diff = current - base
-  const pct = base === 0 ? 0 : (diff / base) * 100
+  const pct = base === 0 ? null : (diff / base) * 100
   return { diff, pct }
 }
 
-function formatSigned(value: number, decimals: number) {
-  const prefix = value > 0 ? '+' : ''
-  return `${prefix}${value.toFixed(decimals)}`
+function formatSigned(value: number | null | undefined, decimals: number) {
+  if (value == null) return '—'
+  return `${value > 0 ? '+' : ''}${value.toFixed(decimals)}`
 }
 
 export default function LongitudinalPage() {
-  const [scanAId, setScanAId] = useState('WS-001')
-  const [scanBId, setScanBId] = useState('WS-003')
+  const [samplePreview, setSamplePreview] = useState(false)
+  const [includeUncalibrated, setIncludeUncalibrated] = useState(false)
   const [viewMode, setViewMode] = useState<ViewMode>('side')
   const [overlay, setOverlay] = useState(50)
   const [showAllDimensions, setShowAllDimensions] = useState(false)
   const [exported, setExported] = useState(false)
 
-  const scanA = LONGITUDINAL_SCANS.find(scan => scan.id === scanAId) ?? LONGITUDINAL_SCANS[0]
-  const scanB = LONGITUDINAL_SCANS.find(scan => scan.id === scanBId) ?? LONGITUDINAL_SCANS[LONGITUDINAL_SCANS.length - 1]
+  const [showNewWound, setShowNewWound] = useState(false)
+  const [woundLabel, setWoundLabel] = useState('')
+  const [woundLocation, setWoundLocation] = useState('')
+  const [obsText, setObsText] = useState('')
+  const [obsAttachToB, setObsAttachToB] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState<{ text: string; isError: boolean } | null>(null)
+
+  const data = useLongitudinal(samplePreview, includeUncalibrated)
+
+  const displayScans: WoundScan[] = useMemo(
+    () => (samplePreview ? LONGITUDINAL_SCANS : data.assessments.filter(a => a.is_complete).map(toDisplayScan)),
+    [samplePreview, data.assessments],
+  )
+  const incompleteCount = samplePreview ? 0 : Math.max(0, data.assessments.length - displayScans.length)
+
+  const scanA = displayScans.find(s => s.id === data.scanAId) ?? displayScans[0] ?? null
+  const scanB = displayScans.find(s => s.id === data.scanBId) ?? displayScans[displayScans.length - 1] ?? null
+
+  const activePatient = data.patients.find(p => p.id === data.selectedPatientId) || null
+  const activeWound = data.wounds.find(w => w.id === data.selectedWoundId) || null
 
   const caveatNotes = useMemo(() => {
+    if (!samplePreview && data.comparison) return data.comparison.caveats
+    if (!scanA || !scanB) return []
     const issues: string[] = []
     for (const scan of [scanA, scanB]) {
-      if (scan.calibrationStatus !== 'calibrated') {
-        issues.push(`${scan.visitOffset} (${scan.date}) is uncalibrated`)
-      } else if (scan.alignmentStatus !== 'aligned') {
-        issues.push(`${scan.visitOffset} (${scan.date}) has an alignment caveat`)
-      }
+      if (scan.calibrationStatus !== 'calibrated') issues.push(`${scan.visitOffset} (${scan.date}) is uncalibrated`)
+      else if (scan.alignmentStatus !== 'aligned') issues.push(`${scan.visitOffset} (${scan.date}) has an alignment caveat`)
     }
     return [...new Set(issues)]
-  }, [scanA, scanB])
+  }, [samplePreview, data.comparison, scanA, scanB])
 
   const hasCaveat = caveatNotes.length > 0
-  const maxArea = useMemo(
-    () => Math.max(...LONGITUDINAL_SCANS.map(s => s.measurements.surface_area_cm2)),
-    [],
-  )
+  const maxArea = useMemo(() => Math.max(...displayScans.map(s => s.measurements.surface_area_cm2), 1), [displayScans])
 
-  const areaDelta = computeDelta(scanA.measurements.surface_area_cm2, scanB.measurements.surface_area_cm2)
-  const volumeDelta = computeDelta(scanA.measurements.volume_cm3, scanB.measurements.volume_cm3)
-  const depthDelta = computeDelta(scanA.measurements.max_depth_mm, scanB.measurements.max_depth_mm)
+  const metricDelta = (key: keyof WoundMeasurements) => {
+    const apiDelta = !samplePreview ? data.comparison?.geometric_changes?.[key] : null
+    if (apiDelta) {
+      return { baseline: apiDelta.baseline, comparison: apiDelta.comparison, diff: apiDelta.absolute_change, pct: apiDelta.percent_change }
+    }
+    const baseline = scanA?.measurements?.[key] ?? null
+    const comparison = scanB?.measurements?.[key] ?? null
+    return { baseline, comparison, ...computeDelta(baseline, comparison) }
+  }
+
+  const areaDelta = metricDelta('surface_area_cm2')
+  const volumeDelta = metricDelta('volume_cm3')
+  const depthDelta = metricDelta('max_depth_mm')
 
   const trajectory = useMemo(() => {
-    if (scanA.id === scanB.id) {
-      return { label: 'Same visit selected', tone: 'neutral' as const, icon: 'activity' }
+    if (!samplePreview && data.comparison?.trend) {
+      const icon = data.comparison.trend.code === 'decreasing'
+        ? 'trendDown'
+        : data.comparison.trend.code === 'increasing' ? 'trendUp' : 'activity'
+      return { label: data.comparison.trend.label, tone: data.comparison.trend.tone, icon }
     }
-    const reducedCount = [areaDelta.diff, volumeDelta.diff, depthDelta.diff].filter(d => d < 0).length
-    const increasedCount = [areaDelta.diff, volumeDelta.diff, depthDelta.diff].filter(d => d > 0).length
-    if (reducedCount === 3) {
-      return { label: 'Decreasing in size', tone: 'positive' as const, icon: 'trendDown' }
-    }
-    if (increasedCount === 3) {
-      return { label: 'Increasing in size', tone: 'negative' as const, icon: 'trendUp' }
-    }
+    if (!scanA || !scanB) return { label: 'Insufficient data', tone: 'neutral' as const, icon: 'activity' }
+    if (scanA.id === scanB.id) return { label: 'Same visit selected', tone: 'neutral' as const, icon: 'activity' }
+    const diffs = [areaDelta.diff, volumeDelta.diff, depthDelta.diff].filter((d): d is number => d != null)
+    if (diffs.length === 3 && diffs.every(d => d < 0)) return { label: 'Decreasing in size', tone: 'positive' as const, icon: 'trendDown' }
+    if (diffs.length === 3 && diffs.every(d => d > 0)) return { label: 'Increasing in size', tone: 'negative' as const, icon: 'trendUp' }
     return { label: 'Mixed changes', tone: 'neutral' as const, icon: 'activity' }
-  }, [scanA.id, scanB.id, areaDelta.diff, volumeDelta.diff, depthDelta.diff])
+  }, [samplePreview, data.comparison, scanA, scanB, areaDelta.diff, volumeDelta.diff, depthDelta.diff])
 
   const visibleMetrics = showAllDimensions ? METRICS : METRICS.filter(m => m.primary)
 
+  const toggleSamplePreview = () => {
+    const next = !samplePreview
+    setSamplePreview(next)
+    setNotice(null)
+    if (next) {
+      data.setScanAId(LONGITUDINAL_SCANS[0].id)
+      data.setScanBId(LONGITUDINAL_SCANS[LONGITUDINAL_SCANS.length - 1].id)
+    } else {
+      data.setScanAId('')
+      data.setScanBId('')
+    }
+  }
+
+  const submitWound = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!woundLabel.trim() || busy) return
+    setBusy(true)
+    setNotice(null)
+    try {
+      const created = await data.createWound(woundLabel, woundLocation)
+      setWoundLabel('')
+      setWoundLocation('')
+      setShowNewWound(false)
+      setNotice({ text: `Created wound "${created.label}".`, isError: false })
+    } catch (err) {
+      if (!data.handleAuthError(err, 'Could not create wound.')) {
+        setNotice({ text: (err as { message?: string })?.message || 'Could not create wound.', isError: true })
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const assignScan = async (scanId: string) => {
+    setNotice(null)
+    try {
+      await data.linkScan(scanId)
+      setNotice({ text: 'Assigned scan to the selected wound.', isError: false })
+    } catch (err) {
+      if (!data.handleAuthError(err, 'Could not assign scan.')) {
+        setNotice({ text: (err as { message?: string })?.message || 'Could not assign scan.', isError: true })
+      }
+    }
+  }
+
+  const submitObservation = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!obsText.trim() || busy) return
+    setBusy(true)
+    setNotice(null)
+    try {
+      await data.addObservation(obsText, obsAttachToB && scanB ? scanB.id : null)
+      setObsText('')
+      setNotice({ text: 'Saved clinician observation.', isError: false })
+    } catch (err) {
+      if (!data.handleAuthError(err, 'Could not save observation.')) {
+        setNotice({ text: (err as { message?: string })?.message || 'Could not save observation.', isError: true })
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const handleExport = () => {
+    if (!scanA || !scanB) return
+    const subject = samplePreview
+      ? 'Patient: Maria Santos (PT-001) — Left plantar ulcer [SAMPLE PREVIEW]'
+      : `Patient: ${activePatient?.name || 'Unknown'} (${activePatient?.patient_code || '—'}) — ${activeWound?.label || 'Wound'}`
     const lines = [
       'Wound-Splat Longitudinal Comparison Summary (Clinical Decision Support)',
-      'Patient: Maria Santos (PT-001) — Left plantar ulcer',
+      subject,
       `Baseline: ${scanA.visitOffset} (${scanA.date}) [${scanA.calibrationStatus}]`,
       `Comparison: ${scanB.visitOffset} (${scanB.date}) [${scanB.calibrationStatus}]`,
       '',
       'Geometric Changes:',
       ...METRICS.map(m => {
-        const a = scanA.measurements[m.key]
-        const b = scanB.measurements[m.key]
-        const d = computeDelta(a, b)
-        return `- ${m.label}: ${a.toFixed(m.decimals)} -> ${b.toFixed(m.decimals)} ${m.unit} (${formatSigned(d.diff, m.decimals)} ${m.unit}, ${formatSigned(d.pct, 1)}%)`
+        const d = metricDelta(m.key)
+        const aTxt = d.baseline != null ? d.baseline.toFixed(m.decimals) : 'N/A'
+        const bTxt = d.comparison != null ? d.comparison.toFixed(m.decimals) : 'N/A'
+        return `- ${m.label}: ${aTxt} -> ${bTxt} ${m.unit} (${formatSigned(d.diff, m.decimals)} ${m.unit}, ${formatSigned(d.pct, 1)}%)`
       }),
       '',
       `Caveats: ${hasCaveat ? caveatNotes.join('; ') : 'None (both scans calibrated & aligned)'}`,
-      'Note: Automated measurements are decision support only and not a diagnosis.',
+      'Note: Automated measurements are decision support only and not a diagnosis or healing prediction.',
     ]
     const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' })
     const url = URL.createObjectURL(blob)
@@ -123,6 +222,12 @@ export default function LongitudinalPage() {
     window.setTimeout(() => setExported(false), 2400)
   }
 
+  const headerName = samplePreview ? 'Maria Santos' : (activePatient?.name || 'No patient selected')
+  const headerSub = samplePreview
+    ? 'PT-001 · Left plantar ulcer (Sample)'
+    : `${activePatient?.patient_code || '—'} · ${activeWound?.label || 'No wound selected'}`
+  const initials = headerName.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]?.toUpperCase() || '').join('') || 'WS'
+
   return (
     <>
       <Navbar />
@@ -133,322 +238,491 @@ export default function LongitudinalPage() {
               <div className="eyebrow">Longitudinal monitoring</div>
               <h1 className="page-title">Wound progress</h1>
               <p className="page-subtitle">
-                Compare two visits to review geometric changes, depth trends, and tissue shifts.
+                Compare visits to review geometric changes, statistical summaries, tissue shifts, and clinician observations.
               </p>
             </div>
             <div className="long-header-right">
               <div className="patient-chip">
-                <span className="patient-avatar">MS</span>
+                <span className="patient-avatar">{initials}</span>
                 <div>
-                  <strong>Maria Santos</strong>
-                  <span>PT-001 · Left plantar ulcer</span>
+                  <strong>{headerName}</strong>
+                  <span>{headerSub}</span>
                 </div>
               </div>
-              <button type="button" className="btn btn-secondary" onClick={handleExport}>
+              <button type="button" className={`btn ${samplePreview ? 'btn-primary' : 'btn-secondary'}`} onClick={toggleSamplePreview}>
+                {samplePreview ? 'Exit sample preview' : 'Preview sample data'}
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={handleExport} disabled={!scanA || !scanB}>
                 <Icon name="download" size={15} />
                 {exported ? 'Summary saved' : 'Export summary'}
               </button>
             </div>
           </header>
 
-          {/* Compact visit comparison bar */}
-          <section className="card long-selector-card" aria-label="Select visits to compare">
-            <div className="long-visit-pills">
-              <span className="long-strip-label">Recorded visits</span>
-              <div className="visit-pill-row">
-                {LONGITUDINAL_SCANS.map(scan => {
-                  const isA = scan.id === scanAId
-                  const isB = scan.id === scanBId
-                  return (
-                    <button
-                      key={scan.id}
-                      type="button"
-                      className={`visit-pill ${isA || isB ? 'active' : ''}`}
-                      onClick={() => {
-                        if (scan.id !== scanAId) setScanBId(scan.id)
-                      }}
-                      title={`Set ${scan.visitOffset} (${scan.date}) as comparison visit`}
-                    >
-                      <span className={`calib-dot ${scan.calibrationStatus}`} aria-hidden="true" />
-                      <strong>{scan.visitOffset}</strong>
-                      <span className="visit-pill-date">{scan.date}</span>
-                      {(isA || isB) && (
-                        <span className="visit-pill-tag">
-                          {isA && isB ? 'A & B' : isA ? 'Baseline' : 'Current'}
-                        </span>
-                      )}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-
-            <div className="long-pair-controls">
-              <label className="long-select-field">
-                <span>Baseline (A)</span>
-                <select className="select" value={scanAId} onChange={e => setScanAId(e.target.value)}>
-                  {LONGITUDINAL_SCANS.map(scan => (
-                    <option key={scan.id} value={scan.id}>
-                      {scan.visitOffset} · {scan.date} ({scan.label})
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <button
-                type="button"
-                className="btn btn-secondary long-swap-btn"
-                aria-label="Swap baseline and comparison visits"
-                onClick={() => {
-                  setScanAId(scanBId)
-                  setScanBId(scanAId)
-                }}
-              >
-                <Icon name="swap" size={16} />
-              </button>
-
-              <label className="long-select-field">
-                <span>Comparison (B)</span>
-                <select className="select" value={scanBId} onChange={e => setScanBId(e.target.value)}>
-                  {LONGITUDINAL_SCANS.map(scan => (
-                    <option key={scan.id} value={scan.id}>
-                      {scan.visitOffset} · {scan.date} ({scan.label})
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          </section>
-
-          {/* Calm, concise calibration notice */}
-          {hasCaveat && (
+          {samplePreview && (
             <div className="long-caveat notice notice-warning" role="status">
               <Icon name="alert" size={17} />
               <div>
-                <strong>Interpret changes with caution:</strong> {caveatNotes.join(' and ')}.
-                Lighting, camera angle, or missing scale calibration can affect apparent size differences.
+                <strong>Sample preview mode:</strong> Showing synthetic fixture visits (not live clinic records). Exit preview to view database records.
               </div>
             </div>
           )}
 
-          {/* Priority KPI Strip — Most Important Metrics First */}
-          <section className="grid-4 long-kpi-grid" aria-label="Key wound measurement changes">
-            <KpiDeltaCard
-              label="Surface area"
-              current={`${scanB.measurements.surface_area_cm2.toFixed(2)} cm²`}
-              baseline={`${scanA.measurements.surface_area_cm2.toFixed(2)} cm²`}
-              diffText={`${formatSigned(areaDelta.diff, 2)} cm²`}
-              pctText={`${formatSigned(areaDelta.pct, 1)}%`}
-              diff={areaDelta.diff}
-            />
-            <KpiDeltaCard
-              label="Cavity volume"
-              current={`${scanB.measurements.volume_cm3.toFixed(2)} cm³`}
-              baseline={`${scanA.measurements.volume_cm3.toFixed(2)} cm³`}
-              diffText={`${formatSigned(volumeDelta.diff, 2)} cm³`}
-              pctText={`${formatSigned(volumeDelta.pct, 1)}%`}
-              diff={volumeDelta.diff}
-            />
-            <KpiDeltaCard
-              label="Max depth"
-              current={`${scanB.measurements.max_depth_mm.toFixed(1)} mm`}
-              baseline={`${scanA.measurements.max_depth_mm.toFixed(1)} mm`}
-              diffText={`${formatSigned(depthDelta.diff, 1)} mm`}
-              pctText={`${formatSigned(depthDelta.pct, 1)}%`}
-              diff={depthDelta.diff}
-            />
-            <div className="metric-card">
-              <div className="metric-head">
-                <span>Overall trend</span>
-                <span className="metric-icon">
-                  <Icon name={trajectory.icon} size={16} />
-                </span>
-              </div>
-              <div className={`long-trend-verdict ${trajectory.tone}`}>
-                {trajectory.label}
-              </div>
-              <div className="metric-meta">
-                {scanA.visitOffset} → {scanB.visitOffset} · {hasCaveat ? 'Scale caveat' : 'Calibrated pair'}
-              </div>
+          {data.loadError && (
+            <div className="dashboard-banner notice notice-error" role="alert" style={{ marginBottom: '16px' }}>
+              <div><strong>Could not load longitudinal data</strong><span> · {data.loadError}</span></div>
+              <button type="button" className="btn btn-secondary" onClick={data.refresh}>Retry</button>
             </div>
-          </section>
+          )}
 
-          {/* Streamlined Scan Comparison */}
-          <section className="card long-stage-card" aria-label="Visual scan comparison">
-            <div className="card-header">
-              <div>
-                <h2 className="card-title">Scan comparison</h2>
-                <span className="card-subtitle">
-                  Relative wound footprint scaled from measured surface area
-                </span>
-              </div>
-              <div className="tabs" role="tablist" aria-label="Comparison view mode">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={viewMode === 'side'}
-                  className={`tab ${viewMode === 'side' ? 'active' : ''}`}
-                  onClick={() => setViewMode('side')}
-                >
-                  Side-by-Side
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={viewMode === 'overlay'}
-                  className={`tab ${viewMode === 'overlay' ? 'active' : ''}`}
-                  onClick={() => setViewMode('overlay')}
-                >
-                  Overlay Slider
-                </button>
-              </div>
+          {notice && (
+            <div className={`notice ${notice.isError ? 'notice-error' : 'notice-success'}`} role="status" style={{ marginBottom: '16px' }}>
+              {notice.text}
             </div>
+          )}
 
-            {viewMode === 'side' ? (
-              <div className="long-side-stage">
-                {[
-                  { tag: 'Baseline (A)', scan: scanA },
-                  { tag: 'Comparison (B)', scan: scanB },
-                ].map(({ tag, scan }) => (
-                  <div className="long-viewport" key={`${tag}-${scan.id}`}>
-                    <div className="long-viewport-bar">
-                      <div>
-                        <strong>{tag} · {scan.visitOffset}</strong>
-                        <span>{scan.date} · {scan.registrationRate}% aligned</span>
-                      </div>
-                      <span className={`status ${scan.calibrationStatus === 'calibrated' ? 'status-calibrated' : 'status-warning'}`}>
-                        {scan.calibrationStatus === 'calibrated' ? 'Calibrated' : 'Uncalibrated'}
+          {!samplePreview && (
+            <section className="card long-selector-card" aria-label="Select patient and tracked wound">
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'flex-end' }}>
+                <label className="long-select-field" style={{ flex: '1 1 220px' }}>
+                  <span>Patient</span>
+                  <select
+                    className="select"
+                    value={data.selectedPatientId}
+                    onChange={e => data.selectPatient(e.target.value)}
+                    disabled={data.loading || data.patients.length === 0}
+                  >
+                    {data.patients.length === 0
+                      ? <option value="">No registered patients yet</option>
+                      : data.patients.map(p => <option key={p.id} value={p.id}>{p.name} ({p.patient_code})</option>)}
+                  </select>
+                </label>
+
+                <label className="long-select-field" style={{ flex: '1 1 240px' }}>
+                  <span>Tracked wound</span>
+                  <select
+                    className="select"
+                    value={data.selectedWoundId}
+                    onChange={e => data.selectWound(e.target.value)}
+                    disabled={!data.selectedPatientId || data.wounds.length === 0}
+                  >
+                    {data.wounds.length === 0
+                      ? <option value="">No wounds created for this patient</option>
+                      : data.wounds.map(w => (
+                        <option key={w.id} value={w.id}>
+                          {w.label} ({w.assessment_count} {w.assessment_count === 1 ? 'visit' : 'visits'})
+                        </option>
+                      ))}
+                  </select>
+                </label>
+
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button type="button" className="btn btn-secondary" disabled={!data.selectedPatientId} onClick={() => setShowNewWound(v => !v)}>
+                    {showNewWound ? 'Cancel' : '+ New wound'}
+                  </button>
+                  <button type="button" className="btn btn-secondary" onClick={data.refresh} disabled={data.loading}>
+                    <Icon name="refresh" size={15} />
+                    Refresh
+                  </button>
+                </div>
+              </div>
+
+              {showNewWound && data.selectedPatientId && (
+                <form
+                  onSubmit={submitWound}
+                  style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '14px', paddingTop: '14px', borderTop: '1px solid var(--border)' }}
+                >
+                  <input
+                    className="input"
+                    style={{ flex: '1 1 220px' }}
+                    placeholder="Wound label (e.g. Left plantar ulcer)"
+                    value={woundLabel}
+                    onChange={e => setWoundLabel(e.target.value)}
+                    required
+                    minLength={2}
+                  />
+                  <input
+                    className="input"
+                    style={{ flex: '1 1 200px' }}
+                    placeholder="Anatomical location (optional)"
+                    value={woundLocation}
+                    onChange={e => setWoundLocation(e.target.value)}
+                  />
+                  <button type="submit" className="btn btn-primary" disabled={busy || woundLabel.trim().length < 2}>
+                    {busy ? 'Saving…' : 'Create wound'}
+                  </button>
+                </form>
+              )}
+
+              {data.selectedWoundId && data.unassignedScans.length > 0 && (
+                <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px dashed var(--border)' }}>
+                  <p className="helper" style={{ marginBottom: '8px' }}>
+                    <strong>{data.unassignedScans.length}</strong> unassigned scan{data.unassignedScans.length === 1 ? '' : 's'} for this patient — click to assign to {activeWound?.label}:
+                  </p>
+                  <div className="visit-pill-row">
+                    {data.unassignedScans.map(s => (
+                      <button key={s.scan_id} type="button" className="visit-pill" onClick={() => assignScan(s.scan_id)}>
+                        <span className={`calib-dot ${s.scale_calibrated ? 'calibrated' : 'uncalibrated'}`} />
+                        <span>Assign {s.video_filename}</span>
+                        <span className="visit-pill-date">{formatShortDate(s.assessment_date)}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
+          {!samplePreview && !data.loading && displayScans.length === 0 ? (
+            <section className="card" style={{ marginTop: '16px' }}>
+              <div className="empty" style={{ padding: '40px 24px' }}>
+                <div className="empty-icon"><Icon name="activity" size={22} /></div>
+                <strong style={{ color: 'var(--heading)', marginBottom: '6px' }}>
+                  {data.patients.length === 0
+                    ? 'No patients registered yet'
+                    : !data.selectedWoundId
+                      ? 'Create a wound site to start longitudinal tracking'
+                      : 'No measured visits linked to this wound yet'}
+                </strong>
+                <span className="helper" style={{ maxWidth: '500px', textAlign: 'center', marginBottom: '14px' }}>
+                  {data.patients.length === 0
+                    ? 'Register a patient in the Clinical Workspace, upload calibrated wound scans, and return here.'
+                    : !data.selectedWoundId
+                      ? 'Click "+ New wound" above to create an individual wound record, then link scans.'
+                      : incompleteCount > 0
+                        ? `${incompleteCount} linked scan${incompleteCount === 1 ? ' is' : 's are'} still processing or missing primary measurements. Visual comparison appears once a scan completes.`
+                        : 'Assign an unassigned scan above, upload a new scan, or preview sample data.'}
+                </span>
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                  <Link href="/admin" className="btn btn-primary">Open clinical workspace</Link>
+                  <button type="button" className="btn btn-secondary" onClick={toggleSamplePreview}>Preview sample data</button>
+                </div>
+              </div>
+            </section>
+          ) : scanA && scanB && (
+            <>
+              <section className="card long-selector-card" aria-label="Select visits to compare">
+                <div className="long-visit-pills">
+                  <span className="long-strip-label">Recorded visits</span>
+                  <div className="visit-pill-row">
+                    {displayScans.map(scan => {
+                      const isA = scan.id === scanA.id
+                      const isB = scan.id === scanB.id
+                      return (
+                        <button
+                          key={scan.id}
+                          type="button"
+                          className={`visit-pill ${isA || isB ? 'active' : ''}`}
+                          onClick={() => { if (scan.id !== scanA.id) data.setScanBId(scan.id) }}
+                        >
+                          <span className={`calib-dot ${scan.calibrationStatus}`} aria-hidden="true" />
+                          <strong>{scan.visitOffset}</strong>
+                          <span className="visit-pill-date">{scan.date}</span>
+                          {(isA || isB) && <span className="visit-pill-tag">{isA && isB ? 'A & B' : isA ? 'Baseline' : 'Current'}</span>}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                <div className="long-pair-controls">
+                  <label className="long-select-field">
+                    <span>Baseline (A)</span>
+                    <select className="select" value={scanA.id} onChange={e => data.setScanAId(e.target.value)}>
+                      {displayScans.map(scan => (
+                        <option key={scan.id} value={scan.id}>{scan.visitOffset} · {scan.date} ({scan.label})</option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <button
+                    type="button"
+                    className="btn btn-secondary long-swap-btn"
+                    aria-label="Swap baseline and comparison visits"
+                    onClick={() => { data.setScanAId(scanB.id); data.setScanBId(scanA.id) }}
+                  >
+                    <Icon name="swap" size={16} />
+                  </button>
+
+                  <label className="long-select-field">
+                    <span>Comparison (B)</span>
+                    <select className="select" value={scanB.id} onChange={e => data.setScanBId(e.target.value)}>
+                      {displayScans.map(scan => (
+                        <option key={scan.id} value={scan.id}>{scan.visitOffset} · {scan.date} ({scan.label})</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </section>
+
+              {hasCaveat && (
+                <div className="long-caveat notice notice-warning" role="status">
+                  <Icon name="alert" size={17} />
+                  <div>
+                    <strong>Interpret changes with caution:</strong> {caveatNotes.join(' ')}
+                    {' '}Lighting, camera angle, or missing scale calibration can affect apparent size differences.
+                  </div>
+                </div>
+              )}
+
+              <section className="grid-4 long-kpi-grid" aria-label="Key wound measurement changes">
+                <KpiDeltaCard
+                  label="Surface area"
+                  current={areaDelta.comparison != null ? `${areaDelta.comparison.toFixed(2)} cm²` : '—'}
+                  baseline={areaDelta.baseline != null ? `${areaDelta.baseline.toFixed(2)} cm²` : '—'}
+                  diffText={`${formatSigned(areaDelta.diff, 2)} cm²`}
+                  pctText={`${formatSigned(areaDelta.pct, 1)}%`}
+                  diff={areaDelta.diff ?? 0}
+                />
+                <KpiDeltaCard
+                  label="Cavity volume"
+                  current={volumeDelta.comparison != null ? `${volumeDelta.comparison.toFixed(2)} cm³` : '—'}
+                  baseline={volumeDelta.baseline != null ? `${volumeDelta.baseline.toFixed(2)} cm³` : '—'}
+                  diffText={`${formatSigned(volumeDelta.diff, 2)} cm³`}
+                  pctText={`${formatSigned(volumeDelta.pct, 1)}%`}
+                  diff={volumeDelta.diff ?? 0}
+                />
+                <KpiDeltaCard
+                  label="Max depth"
+                  current={depthDelta.comparison != null ? `${depthDelta.comparison.toFixed(1)} mm` : '—'}
+                  baseline={depthDelta.baseline != null ? `${depthDelta.baseline.toFixed(1)} mm` : '—'}
+                  diffText={`${formatSigned(depthDelta.diff, 1)} mm`}
+                  pctText={`${formatSigned(depthDelta.pct, 1)}%`}
+                  diff={depthDelta.diff ?? 0}
+                />
+                <div className="metric-card">
+                  <div className="metric-head">
+                    <span>Observed trend</span>
+                    <span className="metric-icon"><Icon name={trajectory.icon} size={16} /></span>
+                  </div>
+                  <div className={`long-trend-verdict ${trajectory.tone}`}>{trajectory.label}</div>
+                  <div className="metric-meta">{scanA.visitOffset} → {scanB.visitOffset} · {hasCaveat ? 'Scale caveat' : 'Calibrated pair'}</div>
+                </div>
+              </section>
+
+              {!samplePreview && data.summary && (
+                <section className="card" style={{ marginBottom: '16px' }} aria-label="Longitudinal statistical summary">
+                  <div className="card-header">
+                    <div>
+                      <h2 className="card-title">Statistical summary</h2>
+                      <span className="card-subtitle">
+                        {data.summary.counts.eligible_for_summary} of {data.summary.counts.total_assessments} visit(s) included ({data.summary.metric_basis === 'calibrated_only' ? 'calibrated only' : 'including uncalibrated'})
                       </span>
                     </div>
-                    <WoundVisual scan={scan} maxArea={maxArea} />
-                    <div className="long-viewport-foot">
-                      <span>{scan.measurements.surface_area_cm2.toFixed(2)} cm²</span>
-                      <span>{scan.measurements.volume_cm3.toFixed(2)} cm³</span>
-                      <span>{scan.measurements.max_depth_mm.toFixed(1)} mm deep</span>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', fontSize: '13px', color: 'var(--text)', cursor: 'pointer' }}>
+                      <input type="checkbox" checked={includeUncalibrated} onChange={e => setIncludeUncalibrated(e.target.checked)} />
+                      <span>Include uncalibrated</span>
+                    </label>
+                  </div>
+                  {data.summary.caveats.length > 0 && (
+                    <div style={{ padding: '10px 20px 0' }}>
+                      <div className="notice notice-warning" role="status">{data.summary.caveats.join(' ')}</div>
+                    </div>
+                  )}
+                  <div className="table-wrap">
+                    <table className="table">
+                      <thead>
+                        <tr><th>Metric</th><th>Initial</th><th>Latest</th><th>Average</th><th>Largest</th><th>Smallest</th></tr>
+                      </thead>
+                      <tbody>
+                        {visibleMetrics.map(m => {
+                          const stat = data.summary?.metrics[m.key]
+                          const fmt = (pt: MetricStatPoint | null | undefined) => (pt ? `${pt.value.toFixed(m.decimals)} ${m.unit}` : '—')
+                          return (
+                            <tr key={m.key}>
+                              <td><strong>{m.label}</strong></td>
+                              <td className="tabular">{fmt(stat?.initial)}</td>
+                              <td className="tabular">{fmt(stat?.latest)}</td>
+                              <td className="tabular">{stat?.average != null ? `${stat.average.toFixed(m.decimals)} ${m.unit}` : '—'}</td>
+                              <td className="tabular">{fmt(stat?.largest)}</td>
+                              <td className="tabular">{fmt(stat?.smallest)}</td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
+
+              <section className="card long-stage-card" aria-label="Visual scan comparison">
+                <div className="card-header">
+                  <div>
+                    <h2 className="card-title">Scan comparison</h2>
+                    <span className="card-subtitle">Relative wound footprint scaled from measured surface area</span>
+                  </div>
+                  <div className="tabs" role="tablist" aria-label="Comparison view mode">
+                    <button type="button" role="tab" aria-selected={viewMode === 'side'} className={`tab ${viewMode === 'side' ? 'active' : ''}`} onClick={() => setViewMode('side')}>Side-by-Side</button>
+                    <button type="button" role="tab" aria-selected={viewMode === 'overlay'} className={`tab ${viewMode === 'overlay' ? 'active' : ''}`} onClick={() => setViewMode('overlay')}>Overlay Slider</button>
+                  </div>
+                </div>
+
+                {viewMode === 'side' ? (
+                  <div className="long-side-stage">
+                    {[{ tag: 'Baseline (A)', scan: scanA }, { tag: 'Comparison (B)', scan: scanB }].map(({ tag, scan }) => (
+                      <div className="long-viewport" key={`${tag}-${scan.id}`}>
+                        <div className="long-viewport-bar">
+                          <div>
+                            <strong>{tag} · {scan.visitOffset}</strong>
+                            <span>{scan.date} · {scan.registrationRate}% aligned</span>
+                          </div>
+                          <span className={`status ${scan.calibrationStatus === 'calibrated' ? 'status-calibrated' : 'status-warning'}`}>
+                            {scan.calibrationStatus === 'calibrated' ? 'Calibrated' : 'Uncalibrated'}
+                          </span>
+                        </div>
+                        <WoundVisual scan={scan} maxArea={maxArea} />
+                        <div className="long-viewport-foot">
+                          <span>{scan.measurements.surface_area_cm2.toFixed(2)} cm²</span>
+                          <span>{scan.measurements.volume_cm3.toFixed(2)} cm³</span>
+                          <span>{scan.measurements.max_depth_mm.toFixed(1)} mm deep</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="long-overlay-stage">
+                    <div className="long-overlay-layer"><WoundVisual scan={scanA} maxArea={maxArea} /></div>
+                    <div className="long-overlay-layer long-overlay-top" style={{ clipPath: `inset(0 ${100 - overlay}% 0 0)` }}>
+                      <WoundVisual scan={scanB} maxArea={maxArea} translucent />
+                    </div>
+                    <div className="long-overlay-badge left">Baseline · {scanA.visitOffset} ({scanA.measurements.surface_area_cm2.toFixed(1)} cm²)</div>
+                    <div className="long-overlay-badge right">Current · {scanB.visitOffset} ({scanB.measurements.surface_area_cm2.toFixed(1)} cm²)</div>
+                    <div className="long-slider-control">
+                      <span>{scanA.visitOffset}</span>
+                      <input aria-label="Blend between baseline and comparison scan" type="range" min="0" max="100" value={overlay} onChange={e => setOverlay(Number(e.target.value))} />
+                      <span>{scanB.visitOffset}</span>
                     </div>
                   </div>
-                ))}
+                )}
+              </section>
+
+              <div className="long-analysis-grid">
+                <section className="card" aria-label="Volume and depth trend">
+                  <div className="card-header">
+                    <div>
+                      <h2 className="card-title">Volume &amp; depth trend</h2>
+                      <span className="card-subtitle">Across all {displayScans.length} measured visit(s)</span>
+                    </div>
+                    <div className="long-chart-legend">
+                      <span><i style={{ background: 'var(--blue)' }} />Volume (cm³)</span>
+                      <span><i style={{ background: 'var(--teal)' }} />Max depth (mm)</span>
+                    </div>
+                  </div>
+                  <div className="card-body">
+                    <DynamicTrendChart scans={displayScans} scanAId={scanA.id} scanBId={scanB.id} />
+                  </div>
+                </section>
+
+                <section className="card" aria-label="Tissue composition comparison">
+                  <div className="card-header">
+                    <div>
+                      <h2 className="card-title">Tissue composition</h2>
+                      <span className="card-subtitle">{scanA.visitOffset} vs {scanB.visitOffset}</span>
+                    </div>
+                  </div>
+                  <div className="card-body"><TissueSummary scanA={scanA} scanB={scanB} /></div>
+                </section>
               </div>
-            ) : (
-              <div className="long-overlay-stage">
-                <div className="long-overlay-layer">
-                  <WoundVisual scan={scanA} maxArea={maxArea} />
+
+              <section className="card" style={{ marginTop: '16px' }} aria-label="Geometric measurement table">
+                <div className="card-header">
+                  <div>
+                    <h2 className="card-title">Measurement details</h2>
+                    <span className="card-subtitle">Comparing {scanA.visitOffset} ({scanA.date}) against {scanB.visitOffset} ({scanB.date})</span>
+                  </div>
+                  <button type="button" className="btn-link" onClick={() => setShowAllDimensions(prev => !prev)}>
+                    {showAllDimensions ? 'Show primary metrics only' : 'Show width & height'}
+                  </button>
                 </div>
-                <div
-                  className="long-overlay-layer long-overlay-top"
-                  style={{ clipPath: `inset(0 ${100 - overlay}% 0 0)` }}
-                >
-                  <WoundVisual scan={scanB} maxArea={maxArea} translucent />
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead>
+                      <tr><th>Metric</th><th>Baseline ({scanA.visitOffset})</th><th>Comparison ({scanB.visitOffset})</th><th>Change</th></tr>
+                    </thead>
+                    <tbody>
+                      {visibleMetrics.map(metric => {
+                        const d = metricDelta(metric.key)
+                        const badgeClass = d.diff == null || d.diff === 0 ? 'delta-flat' : d.diff < 0 ? 'delta-good' : 'delta-up'
+                        return (
+                          <tr key={metric.key}>
+                            <td><strong>{metric.label}</strong></td>
+                            <td className="tabular">{d.baseline != null ? d.baseline.toFixed(metric.decimals) : '—'} <span className="muted">{metric.unit}</span></td>
+                            <td className="tabular">{d.comparison != null ? d.comparison.toFixed(metric.decimals) : '—'} <span className="muted">{metric.unit}</span></td>
+                            <td>
+                              <span className={`long-delta-pill ${badgeClass}`}>
+                                {formatSigned(d.diff, metric.decimals)} {metric.unit}
+                                {d.pct != null ? ` (${formatSigned(d.pct, 1)}%)` : ''}
+                              </span>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
                 </div>
-                <div className="long-overlay-badge left">
-                  Baseline · {scanA.visitOffset} ({scanA.measurements.surface_area_cm2.toFixed(1)} cm²)
+              </section>
+            </>
+          )}
+
+          {!samplePreview && data.selectedWoundId && (
+            <section className="card" style={{ marginTop: '16px' }} aria-label="Doctor observations">
+              <div className="card-header">
+                <div>
+                  <h2 className="card-title">Doctor&apos;s observations</h2>
+                  <span className="card-subtitle">Recorded bedside notes attributed to the authenticated clinician</span>
                 </div>
-                <div className="long-overlay-badge right">
-                  Current · {scanB.visitOffset} ({scanB.measurements.surface_area_cm2.toFixed(1)} cm²)
-                </div>
-                <div className="long-slider-control">
-                  <span>{scanA.visitOffset}</span>
-                  <input
-                    aria-label="Blend between baseline and comparison scan"
-                    type="range"
-                    min="0"
-                    max="100"
-                    value={overlay}
-                    onChange={e => setOverlay(Number(e.target.value))}
+              </div>
+              <div className="card-body">
+                <form onSubmit={submitObservation} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <textarea
+                    className="input"
+                    rows={3}
+                    placeholder="Record bedside observations (e.g. peri-wound skin condition, exudate, offloading)…"
+                    value={obsText}
+                    onChange={e => setObsText(e.target.value)}
+                    maxLength={2000}
                   />
-                  <span>{scanB.visitOffset}</span>
-                </div>
-              </div>
-            )}
-          </section>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+                    {scanB ? (
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', fontSize: '13px', color: 'var(--text)', cursor: 'pointer' }}>
+                        <input type="checkbox" checked={obsAttachToB} onChange={e => setObsAttachToB(e.target.checked)} />
+                        <span>Link note to {scanB.visitOffset} ({scanB.date})</span>
+                      </label>
+                    ) : (
+                      <span className="helper">Saved as a general wound observation (no completed scan selected).</span>
+                    )}
+                    <button type="submit" className="btn btn-primary" disabled={busy || !obsText.trim()}>
+                      {busy ? 'Saving…' : 'Save observation'}
+                    </button>
+                  </div>
+                </form>
 
-          {/* Clean 2-Column Trends & Tissue */}
-          <div className="long-analysis-grid">
-            <section className="card" aria-label="Volume and depth trend">
-              <div className="card-header">
-                <div>
-                  <h2 className="card-title">Volume &amp; depth trend</h2>
-                  <span className="card-subtitle">Across all {LONGITUDINAL_SCANS.length} recorded visits</span>
-                </div>
-                <div className="long-chart-legend">
-                  <span><i style={{ background: 'var(--blue)' }} />Volume (cm³)</span>
-                  <span><i style={{ background: 'var(--teal)' }} />Max depth (mm)</span>
-                </div>
-              </div>
-              <div className="card-body">
-                <DynamicTrendChart scans={LONGITUDINAL_SCANS} scanAId={scanA.id} scanBId={scanB.id} />
-              </div>
-            </section>
-
-            <section className="card" aria-label="Tissue composition comparison">
-              <div className="card-header">
-                <div>
-                  <h2 className="card-title">Tissue composition</h2>
-                  <span className="card-subtitle">{scanA.visitOffset} vs {scanB.visitOffset}</span>
-                </div>
-              </div>
-              <div className="card-body">
-                <TissueSummary scanA={scanA} scanB={scanB} />
-              </div>
-            </section>
-          </div>
-
-          {/* Geometric Measurement Table */}
-          <section className="card" style={{ marginTop: '16px' }} aria-label="Geometric measurement table">
-            <div className="card-header">
-              <div>
-                <h2 className="card-title">Measurement details</h2>
-                <span className="card-subtitle">
-                  Comparing {scanA.visitOffset} ({scanA.date}) against {scanB.visitOffset} ({scanB.date})
-                </span>
-              </div>
-              <button
-                type="button"
-                className="btn-link"
-                onClick={() => setShowAllDimensions(prev => !prev)}
-              >
-                {showAllDimensions ? 'Show primary metrics only' : 'Show width & height'}
-              </button>
-            </div>
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Metric</th>
-                    <th>Baseline ({scanA.visitOffset})</th>
-                    <th>Comparison ({scanB.visitOffset})</th>
-                    <th>Change</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleMetrics.map(metric => {
-                    const a = scanA.measurements[metric.key]
-                    const b = scanB.measurements[metric.key]
-                    const { diff, pct } = computeDelta(a, b)
-                    const badgeClass = diff < 0 ? 'delta-good' : diff > 0 ? 'delta-up' : 'delta-flat'
-                    return (
-                      <tr key={metric.key}>
-                        <td><strong>{metric.label}</strong></td>
-                        <td className="tabular">{a.toFixed(metric.decimals)} <span className="muted">{metric.unit}</span></td>
-                        <td className="tabular">{b.toFixed(metric.decimals)} <span className="muted">{metric.unit}</span></td>
-                        <td>
-                          <span className={`long-delta-pill ${badgeClass}`}>
-                            {formatSigned(diff, metric.decimals)} {metric.unit} ({formatSigned(pct, 1)}%)
+                {data.observations.length === 0 ? (
+                  <p className="helper" style={{ marginTop: '14px' }}>No clinician observations recorded for this wound yet.</p>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '16px' }}>
+                    {data.observations.map(obs => (
+                      <article key={obs.id} style={{ padding: '12px 14px', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--canvas)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '6px', fontSize: '12.5px' }}>
+                          <strong>{obs.doctor_name || 'Clinician'}</strong>
+                          <span className="muted">
+                            {new Date(obs.observed_at).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                            {obs.scan_id ? ' · Linked visit' : ' · General wound note'}
                           </span>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </section>
+                        </div>
+                        <p style={{ fontSize: '13.5px', lineHeight: 1.55, color: 'var(--heading)', whiteSpace: 'pre-wrap' }}>{obs.observation_text}</p>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
 
-          {/* Compact Clinical Decision-Support Note */}
           <footer className="long-disclaimer">
             <Icon name="shield" size={16} />
             <p>
-              <strong>Clinical decision support only:</strong> Automated geometry and tissue estimates are not a diagnosis.
+              <strong>Clinical decision support only:</strong> Automated geometry and tissue estimates are not a diagnosis or healing prediction.
               RGB video does not capture perfusion, infection, warmth, or palpation findings — confirm interpretations with bedside examination.
             </p>
           </footer>
@@ -459,19 +733,9 @@ export default function LongitudinalPage() {
 }
 
 function KpiDeltaCard({
-  label,
-  current,
-  baseline,
-  diffText,
-  pctText,
-  diff,
+  label, current, baseline, diffText, pctText, diff,
 }: {
-  label: string
-  current: string
-  baseline: string
-  diffText: string
-  pctText: string
-  diff: number
+  label: string; current: string; baseline: string; diffText: string; pctText: string; diff: number
 }) {
   const badgeClass = diff < 0 ? 'delta-good' : diff > 0 ? 'delta-up' : 'delta-flat'
   return (
@@ -481,28 +745,15 @@ function KpiDeltaCard({
         <span className={`long-delta-pill ${badgeClass}`}>{pctText}</span>
       </div>
       <div className="metric-value tabular">{current}</div>
-      <div className="metric-meta tabular">
-        {diffText} vs {baseline}
-      </div>
+      <div className="metric-meta tabular">{diffText} vs {baseline}</div>
     </div>
   )
 }
 
-function WoundVisual({
-  scan,
-  maxArea,
-  translucent = false,
-}: {
-  scan: WoundScan
-  maxArea: number
-  translucent?: boolean
-}) {
+function WoundVisual({ scan, maxArea, translucent = false }: { scan: WoundScan; maxArea: number; translucent?: boolean }) {
   const areaScale = Math.max(0.68, Math.min(1.02, Math.sqrt(scan.measurements.surface_area_cm2 / Math.max(maxArea, 1))))
   return (
-    <div
-      className={`long-visual ${translucent ? 'translucent' : ''}`}
-      aria-label={`Wound model preview for ${scan.visitOffset}`}
-    >
+    <div className={`long-visual ${translucent ? 'translucent' : ''}`} aria-label={`Wound model preview for ${scan.visitOffset}`}>
       <div className="long-visual-grid" />
       <svg viewBox="0 0 300 210" role="img" aria-label={`Wound contour for ${scan.visitOffset}`}>
         <defs>
@@ -515,153 +766,66 @@ function WoundVisual({
         </defs>
         <g transform={`translate(150 108) scale(${areaScale.toFixed(3)}) translate(-150 -108)`}>
           <ellipse cx="150" cy="166" rx="84" ry="15" fill="#050B0A" opacity="0.55" />
-          <path
-            d="M56 116 C60 76 92 54 128 60 C158 65 170 46 205 62 C239 78 256 118 235 144 C214 170 183 163 158 179 C125 200 81 172 71 144 Z"
-            fill="#DCE7E3"
-            opacity="0.9"
-          />
-          <path
-            d="M74 117 C77 89 99 72 128 77 C153 81 167 63 197 75 C223 87 236 117 218 138 C202 156 178 148 156 166 C129 187 95 161 86 140 Z"
-            fill={`url(#grad-${scan.id}-${translucent ? 't' : 's'})`}
-          />
-          <path
-            d="M100 116 C103 98 119 89 136 93 C151 96 160 86 181 94 C199 101 205 120 193 134 C179 150 162 140 146 151 C126 165 107 142 102 131 Z"
-            fill="#11554E"
-            opacity="0.95"
-          />
-          <path
-            d="M122 117 C124 106 134 102 145 105 C154 108 167 103 176 110 C184 117 181 129 173 136 C162 145 151 136 142 141 C130 147 121 134 122 117 Z"
-            fill="#0D1917"
-          />
+          <path d="M56 116 C60 76 92 54 128 60 C158 65 170 46 205 62 C239 78 256 118 235 144 C214 170 183 163 158 179 C125 200 81 172 71 144 Z" fill="#DCE7E3" opacity="0.9" />
+          <path d="M74 117 C77 89 99 72 128 77 C153 81 167 63 197 75 C223 87 236 117 218 138 C202 156 178 148 156 166 C129 187 95 161 86 140 Z" fill={`url(#grad-${scan.id}-${translucent ? 't' : 's'})`} />
+          <path d="M100 116 C103 98 119 89 136 93 C151 96 160 86 181 94 C199 101 205 120 193 134 C179 150 162 140 146 151 C126 165 107 142 102 131 Z" fill="#11554E" opacity="0.95" />
+          <path d="M122 117 C124 106 134 102 145 105 C154 108 167 103 176 110 C184 117 181 129 173 136 C162 145 151 136 142 141 C130 147 121 134 122 117 Z" fill="#0D1917" />
         </g>
       </svg>
     </div>
   )
 }
 
-function DynamicTrendChart({
-  scans,
-  scanAId,
-  scanBId,
-}: {
-  scans: WoundScan[]
-  scanAId: string
-  scanBId: string
-}) {
+function DynamicTrendChart({ scans, scanAId, scanBId }: { scans: WoundScan[]; scanAId: string; scanBId: string }) {
   const volumes = scans.map(s => s.measurements.volume_cm3)
   const depths = scans.map(s => s.measurements.max_depth_mm)
-
   const vMax = Math.max(...volumes, 1) * 1.15
-  const vMin = Math.min(...volumes) * 0.75
+  const vMin = Math.min(...volumes, 0) * 0.75
   const dMax = Math.max(...depths, 1) * 1.15
-  const dMin = Math.min(...depths) * 0.75
-
+  const dMin = Math.min(...depths, 0) * 0.75
   const width = 460
   const padX = 62
   const topY = 26
   const bottomY = 148
   const stepX = scans.length > 1 ? (width - padX * 2) / (scans.length - 1) : 0
+  const mapY = (val: number, min: number, max: number) => bottomY - (max === min ? 0.5 : (val - min) / (max - min)) * (bottomY - topY)
 
-  const mapY = (val: number, min: number, max: number) => {
-    const ratio = max === min ? 0.5 : (val - min) / (max - min)
-    return bottomY - ratio * (bottomY - topY)
-  }
-
-  const volPts = scans.map((s, i) => ({
-    x: padX + i * stepX,
-    y: mapY(s.measurements.volume_cm3, vMin, vMax),
-    val: s.measurements.volume_cm3,
-    scan: s,
-  }))
-  const depPts = scans.map((s, i) => ({
-    x: padX + i * stepX,
-    y: mapY(s.measurements.max_depth_mm, dMin, dMax),
-    val: s.measurements.max_depth_mm,
-    scan: s,
-  }))
+  const volPts = scans.map((s, i) => ({ x: scans.length === 1 ? width / 2 : padX + i * stepX, y: mapY(s.measurements.volume_cm3, vMin, vMax), val: s.measurements.volume_cm3, scan: s }))
+  const depPts = scans.map((s, i) => ({ x: scans.length === 1 ? width / 2 : padX + i * stepX, y: mapY(s.measurements.max_depth_mm, dMin, dMax), val: s.measurements.max_depth_mm, scan: s }))
 
   return (
     <div className="long-chart-wrap">
       <svg viewBox={`0 0 ${width} 190`} role="img" aria-label="Volume and depth trend across visits">
-        {[topY, (topY + bottomY) / 2, bottomY].map(y => (
-          <line key={y} x1="20" x2={width - 20} y1={y} y2={y} stroke="#E5ECE9" strokeWidth="1" />
-        ))}
-
-        <polyline
-          points={volPts.map(p => `${p.x},${p.y}`).join(' ')}
-          fill="none"
-          stroke="#2878A8"
-          strokeWidth="2.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <polyline
-          points={depPts.map(p => `${p.x},${p.y}`).join(' ')}
-          fill="none"
-          stroke="#176B61"
-          strokeWidth="2.8"
-          strokeDasharray="6 4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-
+        {[topY, (topY + bottomY) / 2, bottomY].map(y => <line key={y} x1="20" x2={width - 20} y1={y} y2={y} stroke="#E5ECE9" strokeWidth="1" />)}
+        {scans.length > 1 && (
+          <>
+            <polyline points={volPts.map(p => `${p.x},${p.y}`).join(' ')} fill="none" stroke="#2878A8" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+            <polyline points={depPts.map(p => `${p.x},${p.y}`).join(' ')} fill="none" stroke="#176B61" strokeWidth="2.8" strokeDasharray="6 4" strokeLinecap="round" strokeLinejoin="round" />
+          </>
+        )}
         {volPts.map(p => {
           const selected = p.scan.id === scanAId || p.scan.id === scanBId
           return (
             <g key={`v-${p.scan.id}`}>
-              <circle
-                cx={p.x}
-                cy={p.y}
-                r={selected ? 6 : 4.5}
-                fill={selected ? '#2878A8' : '#FFFFFF'}
-                stroke="#2878A8"
-                strokeWidth="2.5"
-              />
-              <text x={p.x} y={p.y - 11} textAnchor="middle" fill="#1F628B" fontSize="11" fontWeight="700">
-                {p.val.toFixed(2)} cm³
-              </text>
+              <circle cx={p.x} cy={p.y} r={selected ? 6 : 4.5} fill={selected ? '#2878A8' : '#FFFFFF'} stroke="#2878A8" strokeWidth="2.5" />
+              <text x={p.x} y={p.y - 11} textAnchor="middle" fill="#1F628B" fontSize="11" fontWeight="700">{p.val.toFixed(2)} cm³</text>
             </g>
           )
         })}
-
         {depPts.map(p => {
           const selected = p.scan.id === scanAId || p.scan.id === scanBId
           return (
             <g key={`d-${p.scan.id}`}>
-              <circle
-                cx={p.x}
-                cy={p.y}
-                r={selected ? 6 : 4.5}
-                fill={selected ? '#176B61' : '#FFFFFF'}
-                stroke="#176B61"
-                strokeWidth="2.5"
-              />
-              <text x={p.x} y={p.y + 18} textAnchor="middle" fill="#176B61" fontSize="11" fontWeight="700">
-                {p.val.toFixed(1)} mm
-              </text>
+              <circle cx={p.x} cy={p.y} r={selected ? 6 : 4.5} fill={selected ? '#176B61' : '#FFFFFF'} stroke="#176B61" strokeWidth="2.5" />
+              <text x={p.x} y={p.y + 18} textAnchor="middle" fill="#176B61" fontSize="11" fontWeight="700">{p.val.toFixed(1)} mm</text>
             </g>
           )
         })}
-
         {scans.map((s, i) => {
-          const x = padX + i * stepX
-          const tag = s.id === scanAId && s.id === scanBId
-            ? ' (A/B)'
-            : s.id === scanAId
-              ? ' (A)'
-              : s.id === scanBId
-                ? ' (B)'
-                : ''
+          const x = scans.length === 1 ? width / 2 : padX + i * stepX
+          const tag = s.id === scanAId && s.id === scanBId ? ' (A/B)' : s.id === scanAId ? ' (A)' : s.id === scanBId ? ' (B)' : ''
           return (
-            <text
-              key={s.id}
-              x={x}
-              y="180"
-              textAnchor="middle"
-              fill={tag ? '#152522' : '#687874'}
-              fontSize="12"
-              fontWeight={tag ? '700' : '500'}
-            >
+            <text key={s.id} x={x} y="180" textAnchor="middle" fill={tag ? '#152522' : '#687874'} fontSize="12" fontWeight={tag ? '700' : '500'}>
               {s.visitOffset}{tag}
             </text>
           )
@@ -673,7 +837,6 @@ function DynamicTrendChart({
 
 function TissueSummary({ scanA, scanB }: { scanA: WoundScan; scanB: WoundScan }) {
   const bothAvailable = Boolean(scanA.tissue && scanB.tissue)
-
   return (
     <div className="long-tissue-stack">
       {[
@@ -685,42 +848,28 @@ function TissueSummary({ scanA, scanB }: { scanA: WoundScan; scanB: WoundScan })
             <strong>{label}</strong>
             <span className="muted">{scan.date}</span>
           </div>
-
           {scan.tissue ? (
             <>
               <div className="long-tissue-stacked-bar" aria-label={`Tissue split for ${scan.visitOffset}`}>
-                {TISSUES.map(t => (
-                  <span
-                    key={t.key}
-                    style={{ width: `${scan.tissue![t.key]}%`, background: t.color }}
-                    title={`${t.label}: ${scan.tissue![t.key]}%`}
-                  />
-                ))}
+                {TISSUES.map(t => <span key={t.key} style={{ width: `${scan.tissue![t.key]}%`, background: t.color }} title={`${t.label}: ${scan.tissue![t.key]}%`} />)}
               </div>
               <div className="long-tissue-rows">
                 {TISSUES.map(t => {
                   const val = scan.tissue![t.key]
                   const prev = compareTo?.tissue?.[t.key]
-                  const delta = prev != null ? val - prev : null
+                  const delta = prev != null ? Number((val - prev).toFixed(1)) : null
                   return (
                     <div className="long-tissue-row" key={t.key}>
-                      <span className="long-tissue-name">
-                        <i style={{ background: t.color }} />
-                        {t.label}
-                      </span>
+                      <span className="long-tissue-name"><i style={{ background: t.color }} />{t.label}</span>
                       <span className="tabular long-tissue-val">
                         <strong>{val}%</strong>
-                        {delta != null && delta !== 0 && (
-                          <span className="muted"> ({delta > 0 ? '+' : ''}{delta}%)</span>
-                        )}
+                        {delta != null && delta !== 0 && <span className="muted"> ({delta > 0 ? '+' : ''}{delta}%)</span>}
                       </span>
                     </div>
                   )
                 })}
               </div>
-              <p className="helper" style={{ marginTop: '8px' }}>
-                Wound fraction of box: <strong>{scan.tissue.wound_fraction_of_box}%</strong>
-              </p>
+              <p className="helper" style={{ marginTop: '8px' }}>Wound fraction of box: <strong>{scan.tissue.wound_fraction_of_box}%</strong></p>
             </>
           ) : (
             <div className="long-tissue-missing">

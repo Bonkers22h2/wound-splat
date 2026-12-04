@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models.db import Measurement, Patient, Scan, ScanStatus
+from app.models.db import Measurement, Patient, Scan, ScanStatus, Wound
 from app.paths import UPLOAD_DIR
 from app.services.mesh_builder import InsufficientPointsError, build_wound_mesh
 from app.services.point_cloud_builder import build_full_point_cloud
@@ -67,9 +67,11 @@ def _scan_summary(scan: Scan) -> dict:
     # short scan info used in list views
     return {
         "id": scan.id,
+        "wound_id": scan.wound_id,
         "video_filename": scan.video_filename,
         "status": scan.status,
         "created_at": _as_utc(scan.created_at),
+        "assessed_at": _as_utc(scan.assessed_at),
         "current_step": scan.current_step,
         "current_step_name": scan.current_step_name,
         "progress_percent": scan.progress_percent,
@@ -93,6 +95,7 @@ async def upload_scan(
     patient_id: str,
     file: UploadFile = File(...),
     reference_object: str | None = Form(None),
+    wound_id: str | None = Form(None),
     db: Session = Depends(get_db),
 ):
     # save the uploaded video and queue it for processing
@@ -102,6 +105,14 @@ async def upload_scan(
     if reference_object and reference_object not in REFERENCE_CHOICES:
         raise HTTPException(status_code=422, detail="Unknown reference object")
 
+    normalized_wound_id = wound_id.strip() if isinstance(wound_id, str) and wound_id.strip() else None
+    if normalized_wound_id:
+        wound = db.query(Wound).filter(Wound.id == normalized_wound_id).first()
+        if not wound:
+            raise HTTPException(status_code=404, detail="Wound not found")
+        if wound.patient_id != patient_id:
+            raise HTTPException(status_code=400, detail="Wound does not belong to this patient")
+
     scan_id = str(uuid.uuid4())
     file_path = os.path.join(UPLOAD_DIR, f"{scan_id}_{file.filename}")
     with open(file_path, "wb") as buffer:
@@ -110,6 +121,7 @@ async def upload_scan(
     scan = Scan(
         id=scan_id,
         patient_id=patient_id,
+        wound_id=normalized_wound_id,
         video_filename=file.filename,
         video_path=os.path.abspath(file_path),
         status=ScanStatus.QUEUED,
@@ -123,6 +135,7 @@ async def upload_scan(
 
     return {
         "scan_id": scan_id,
+        "wound_id": normalized_wound_id,
         "status": "queued",
         "message": "Video uploaded and queued for processing",
     }

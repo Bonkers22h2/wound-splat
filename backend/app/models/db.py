@@ -20,15 +20,41 @@ class Patient(Base):
     patient_code = Column(String, unique=True, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     scans = relationship("Scan", back_populates="patient")
+    wounds = relationship("Wound", back_populates="patient")
+
+
+class Wound(Base):
+    """An individual wound site tracked across multiple visits for one patient.
+
+    Patients can have more than one wound (e.g. left plantar ulcer and right
+    heel ulcer). Grouping scans under a Wound prevents longitudinal metrics
+    from mixing measurements across different anatomical sites.
+    """
+    __tablename__ = "wounds"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    patient_id = Column(String, ForeignKey("patients.id"), nullable=False, index=True)
+    label = Column(String, nullable=False)
+    anatomical_location = Column(String, nullable=True)
+    notes = Column(Text, nullable=True)
+    is_active = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    patient = relationship("Patient", back_populates="wounds")
+    scans = relationship("Scan", back_populates="wound")
+    observations = relationship("DoctorObservation", back_populates="wound")
+
 
 class Scan(Base):
     __tablename__ = "scans"
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     patient_id = Column(String, ForeignKey("patients.id"), nullable=False)
+    wound_id = Column(String, ForeignKey("wounds.id"), nullable=True, index=True)
     video_filename = Column(String, nullable=False)
     video_path = Column(String, nullable=False)
     status = Column(Enum(ScanStatus), default=ScanStatus.QUEUED)
     created_at = Column(DateTime, default=datetime.utcnow)
+    assessed_at = Column(DateTime, nullable=True)
     completed_at = Column(DateTime, nullable=True)
     output_path = Column(String, nullable=True)
     error_message = Column(Text, nullable=True)
@@ -48,8 +74,10 @@ class Scan(Base):
     scale_cm_per_unit = Column(Float, nullable=True)   # None means uncalibrated
 
     patient = relationship("Patient", back_populates="scans")
+    wound = relationship("Wound", back_populates="scans")
     measurements = relationship("Measurement", back_populates="scan", uselist=False)
     tissue_result = relationship("TissueResult", back_populates="scan", uselist=False)
+    observations = relationship("DoctorObservation", back_populates="scan")
 
 class Measurement(Base):
     __tablename__ = "measurements"
@@ -111,6 +139,8 @@ class Doctor(Base):
     is_active = Column(Boolean, default=True, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     sessions = relationship("AuthSession", back_populates="doctor")
+    observations = relationship("DoctorObservation", back_populates="doctor")
+
 
 class AuthSession(Base):
     __tablename__ = "auth_sessions"
@@ -122,3 +152,24 @@ class AuthSession(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     revoked_at = Column(DateTime, nullable=True)
     doctor = relationship("Doctor", back_populates="sessions")
+
+
+class DoctorObservation(Base):
+    """Clinician-recorded note attached to a wound and optionally a single visit.
+
+    Stored in a separate table so Base.metadata.create_all creates it without
+    altering existing tables, and authored strictly by the authenticated doctor.
+    """
+    __tablename__ = "doctor_observations"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    wound_id = Column(String, ForeignKey("wounds.id"), nullable=False, index=True)
+    scan_id = Column(String, ForeignKey("scans.id"), nullable=True, index=True)
+    doctor_id = Column(String, ForeignKey("doctors.id"), nullable=False, index=True)
+    observation_text = Column(Text, nullable=False)
+    observed_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    wound = relationship("Wound", back_populates="observations")
+    scan = relationship("Scan", back_populates="observations")
+    doctor = relationship("Doctor", back_populates="observations")

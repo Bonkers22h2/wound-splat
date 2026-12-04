@@ -50,6 +50,13 @@ const jsonPost = (path, body) =>
     body: JSON.stringify(body),
   })
 
+const jsonPatch = (path, body) =>
+  requestJson(path, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+
 export const authApi = {
   signup: ({ fullName, email, password }) =>
     jsonPost('/auth/signup', { full_name: fullName, email, password }),
@@ -79,10 +86,17 @@ export const scanApi = {
 
   // referenceObject: known-size object in the video used for absolute-scale
   // calibration (e.g. 'card', 'coin:us_quarter'); omit/null when none.
-  upload: (patientId, file, referenceObject) => {
+  /**
+   * @param {string} patientId
+   * @param {File} file
+   * @param {string | null} [referenceObject]
+   * @param {string | null} [woundId]
+   */
+  upload: (patientId, file, referenceObject, woundId = null) => {
     const formData = new FormData()
     formData.append('file', file)
     if (referenceObject) formData.append('reference_object', referenceObject)
+    if (woundId) formData.append('wound_id', woundId)
     return requestJson(
       `/scans/upload/${patientId}`,
       { method: 'POST', body: formData },
@@ -162,4 +176,102 @@ export const dashboardApi = {
       },
     }
   },
+}
+
+export const longitudinalApi = {
+  /** @param {string} patientId */
+  listPatientWounds: (patientId) =>
+    requestJson(`/longitudinal/patients/${patientId}/wounds`),
+
+  /**
+   * @param {string} patientId
+   * @param {{ label: string, anatomicalLocation?: string | null, notes?: string | null }} payload
+   */
+  createWound: (patientId, { label, anatomicalLocation = null, notes = null }) =>
+    jsonPost(`/longitudinal/patients/${patientId}/wounds`, {
+      label,
+      anatomical_location: anatomicalLocation || null,
+      notes: notes || null,
+    }),
+
+  /** @param {string} woundId */
+  getWound: (woundId) =>
+    requestJson(`/longitudinal/wounds/${woundId}`),
+
+  /**
+   * @param {string} woundId
+   * @param {Record<string, unknown>} payload
+   */
+  updateWound: (woundId, payload) =>
+    jsonPatch(`/longitudinal/wounds/${woundId}`, payload),
+
+  /**
+   * @param {string} woundId
+   * @param {string} scanId
+   * @param {string | null} [assessedAt]
+   */
+  linkScan: (woundId, scanId, assessedAt = null) =>
+    jsonPost(
+      `/longitudinal/wounds/${woundId}/scans/${scanId}`,
+      assessedAt ? { assessed_at: assessedAt } : {}
+    ),
+
+  /**
+   * @param {string} woundId
+   * @param {{ includeIncomplete?: boolean }} [options]
+   */
+  getAssessments: (woundId, { includeIncomplete = true } = {}) =>
+    requestJson(
+      `/longitudinal/wounds/${woundId}/assessments?include_incomplete=${includeIncomplete ? 'true' : 'false'}`
+    ),
+
+  /**
+   * @param {string} woundId
+   * @param {{ includeUncalibrated?: boolean }} [options]
+   */
+  getSummary: (woundId, { includeUncalibrated = false } = {}) =>
+    requestJson(
+      `/longitudinal/wounds/${woundId}/summary?include_uncalibrated=${includeUncalibrated ? 'true' : 'false'}`
+    ),
+
+  /**
+   * @param {string} woundId
+   * @param {string | null} [baselineScanId]
+   * @param {string | null} [comparisonScanId]
+   */
+  compare: (woundId, baselineScanId = null, comparisonScanId = null) => {
+    const params = new URLSearchParams()
+    if (baselineScanId) params.set('baseline_scan_id', baselineScanId)
+    if (comparisonScanId) params.set('comparison_scan_id', comparisonScanId)
+    const qs = params.toString()
+    return requestJson(`/longitudinal/wounds/${woundId}/compare${qs ? `?${qs}` : ''}`)
+  },
+
+  /** @param {string} woundId */
+  getTissueHistory: (woundId) =>
+    requestJson(`/longitudinal/wounds/${woundId}/tissue`),
+
+  /** @param {string} woundId */
+  getCharts: (woundId) =>
+    requestJson(`/longitudinal/wounds/${woundId}/charts`),
+
+  /**
+   * @param {string} woundId
+   * @param {string | null} [scanId]
+   */
+  listObservations: (woundId, scanId = null) =>
+    requestJson(
+      `/longitudinal/wounds/${woundId}/observations${scanId ? `?scan_id=${encodeURIComponent(scanId)}` : ''}`
+    ),
+
+  /**
+   * @param {string} woundId
+   * @param {{ observationText: string, scanId?: string | null, observedAt?: string | null }} payload
+   */
+  createObservation: (woundId, { observationText, scanId = null, observedAt = null }) =>
+    jsonPost(`/longitudinal/wounds/${woundId}/observations`, {
+      observation_text: observationText,
+      scan_id: scanId || null,
+      observed_at: observedAt || null,
+    }),
 }
