@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { scanUrls } from '@/lib/api'
-import { comparisonCsv, formatMeasurement, measurementDelta, measurementRows, measurementValue, selectPair } from '@/lib/longitudinal.mjs'
+import { assessmentDate, comparisonCsv, formatMeasurement, measurementDelta, measurementRows, measurementValue, selectPair } from '@/lib/longitudinal.mjs'
 import ReviewViewport from './ReviewViewport'
 import TissueSelection from '../tissue/[scanId]/TissueSelection'
 import styles from './longitudinal.module.css'
@@ -11,7 +11,7 @@ import { reviewHref, standaloneHref } from '@/lib/scanNavigation.mjs'
 const date = value => value ? new Date(value).toLocaleString() : 'Date unavailable'
 const tissues = [['granulation', 'Granulation', '#10B981'], ['fibrin', 'Fibrin', '#F59E0B'], ['callus', 'Callus', '#3B82F6']]
 
-export function ReviewContent({ patient, scans, preferredScanId = '', baselineId = '', initialView = '', onTissueSaved }) {
+export function ReviewContent({ patient, scans, preferredScanId = '', baselineId = '', initialView = '', onTissueSaved, woundId }) {
   const [pair, setPair] = useState(() => {
     const selected = selectPair(scans, preferredScanId)
     if (baselineId !== selected.b && scans.some(s => s.id === baselineId)) selected.a = baselineId
@@ -26,7 +26,7 @@ export function ReviewContent({ patient, scans, preferredScanId = '', baselineId
   const b = scans.find(s => s.id === pair.b) || scans.find(s => s.id === fallback.b)
   const a = scans.find(s => s.id === pair.a && s.id !== b?.id) || scans.find(s => s.id === fallback.a && s.id !== b?.id)
   const label = scan => scan ? `Visit ${scans.findIndex(s => s.id === scan.id) + 1}` : 'No baseline'
-  const returnTo = reviewHref(patient.id, b?.id, a?.id, viewMode)
+  const returnTo = reviewHref(patient.id, b?.id, a?.id, viewMode, woundId)
   // Save this visit's selection before leaving, so browser Back also restores it.
   const rememberReview = () => window.history.replaceState(null, '', returnTo)
   const selectCurrent = id => {
@@ -63,7 +63,7 @@ export function ReviewContent({ patient, scans, preferredScanId = '', baselineId
           </button>
           <div className="timeline-meta">
             <strong>Visit {index + 1}{index === 0 ? ' · First scan' : ''}</strong>
-            <span>{date(scan.created_at)}</span>
+            <span>{date(assessmentDate(scan))}</span>
             <span>{scan.frames_registered ?? '—'} / {scan.frames_extracted ?? '—'} frames registered</span>
             <div><span className={`mini-status ${scan.measurements?.scale_calibrated ? 'calibrated' : 'uncalibrated'}`}>{scan.measurements?.scale_calibrated ? 'Calibrated' : 'Uncalibrated'}</span>
               <span className="rate">{scan.registration_rate == null ? 'Quality unavailable' : `${scan.registration_rate}% registered`}</span></div>
@@ -73,11 +73,11 @@ export function ReviewContent({ patient, scans, preferredScanId = '', baselineId
       <div className="scan-selectors">
         <label><span>Baseline / Previous Scan</span><select aria-label="Baseline scan" value={a?.id || ''} disabled={!a} onChange={e => setPair({ a: e.target.value, b: b.id })}>
           {!a && <option value="">Second scan needed</option>}
-          {scans.filter(s => s.id !== b.id).map(s => <option key={s.id} value={s.id}>{label(s)} · {date(s.created_at)}</option>)}
+          {scans.filter(s => s.id !== b.id).map(s => <option key={s.id} value={s.id}>{label(s)} · {date(assessmentDate(s))}</option>)}
         </select></label>
         <button className="swap-button" aria-label="Swap selected scans" disabled={!a} onClick={() => { setPair({ a: b.id, b: a.id }); setShowTissue(false) }}>⇄</button>
         <label><span>Current / Comparison Scan</span><select aria-label="Current scan" value={b.id} onChange={e => selectCurrent(e.target.value)}>
-          {scans.map(s => <option key={s.id} value={s.id}>{label(s)} · {date(s.created_at)}</option>)}
+          {scans.map(s => <option key={s.id} value={s.id}>{label(s)} · {date(assessmentDate(s))}</option>)}
         </select></label>
       </div>
     </section>
@@ -138,7 +138,7 @@ export function ReviewContent({ patient, scans, preferredScanId = '', baselineId
       <div className="legend">{tissues.map(([key, title, color]) => <span key={key}><i style={{ background: color }} />{title}</span>)}</div></div>
       <div className="tissue-comparison">
         {[a, b].map((s, index) => <div className="tissue-column" key={s?.id || 'missing'}>
-          <div className="tissue-column-title"><strong>{s ? label(s) : 'Baseline pending'}</strong><span>{s ? date(s.created_at) : ''}</span></div>
+          <div className="tissue-column-title"><strong>{s ? label(s) : 'Baseline pending'}</strong><span>{s ? date(assessmentDate(s)) : ''}</span></div>
           {s?.tissue && !s.tissue.no_wound_detected && s.tissue.percentages ? <>
             {tissues.map(([key, title, color]) => {
               const value = s.tissue.percentages[key]

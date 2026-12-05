@@ -1,5 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+
+test('wound context survives standalone navigation and return', () => {
+  const href = reviewHref('p', 'b', 'a', '3d', 'w')
+  assert.equal(href, '/longitudinal?patient=p&scan=b&baseline=a&view=3d&wound=w')
+  assert.equal(returnDestination(href, 'b').href, href)
+})
 import { returnDestination, standaloneHref, reviewHref } from './scanNavigation.mjs'
 
 test('return paths reject external, executable, unrelated and cross-scan viewer URLs', () => {

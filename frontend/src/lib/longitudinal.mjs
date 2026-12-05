@@ -6,13 +6,20 @@ export const measurementRows = [
   { key: 'height_cm', label: 'Height', unit: 'cm' },
 ]
 
-export function prepareScans(scans) {
-  return scans.filter(scan => scan.status === 'rendered')
-    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
+export function assessmentDate(scan) {
+  return scan?.assessed_at || scan?.completed_at || scan?.created_at || ''
 }
 
-export async function loadPatientHistory(patientId, api) {
-  const history = await api.listForPatient(patientId)
+export function prepareScans(scans) {
+  return scans.filter(scan => scan.status === 'rendered')
+    .sort((a, b) => Date.parse(assessmentDate(a)) - Date.parse(assessmentDate(b))
+      || Date.parse(a.created_at) - Date.parse(b.created_at)
+      || String(a.id).localeCompare(String(b.id)))
+}
+
+export async function loadPatientHistory(patientId, api, woundId) {
+  const all = await api.listForPatient(patientId)
+  const history = woundId === undefined ? all : all.filter(s => (s.wound_id || '') === woundId)
   const scans = await Promise.all(prepareScans(history).map(async scan => {
     const issues = []
     const optional = async (request, label) => {
@@ -28,7 +35,8 @@ export async function loadPatientHistory(patientId, api) {
     if (detail.patient_id !== patientId) throw new Error('Scan belongs to a different patient.')
     return { ...scan, ...detail, measurements, tissue, issues }
   }))
-  return { scans, pending: history.filter(s => ['queued', 'processing'].includes(s.status)).length,
+  // Summary responses may omit completed_at; order using the full details.
+  return { scans: prepareScans(scans), pending: history.filter(s => ['queued', 'processing'].includes(s.status)).length,
     failed: history.filter(s => s.status === 'failed').length }
 }
 
@@ -63,8 +71,8 @@ export function comparisonCsv(patient, a, b) {
   const rows = [
     ['Patient', patient.name, 'Code', patient.patient_code],
     ['Scan', 'ID', 'Date', 'Calibrated'],
-    ['A', a?.id || 'Unavailable', a?.created_at || '', Boolean(a?.measurements?.scale_calibrated)],
-    ['B', b?.id || 'Unavailable', b?.created_at || '', Boolean(b?.measurements?.scale_calibrated)],
+    ['A', a?.id || 'Unavailable', assessmentDate(a), Boolean(a?.measurements?.scale_calibrated)],
+    ['B', b?.id || 'Unavailable', assessmentDate(b), Boolean(b?.measurements?.scale_calibrated)],
     ['Caution', 'Not spatially registered. Independently normalized views. Measurements are experimental, not validated clinical accuracy.'],
     ['Metric', 'Unit', 'Scan A', 'Scan B', 'Change', 'Change (%)'],
     ...measurementRows.map(({ key, label, unit }) => {

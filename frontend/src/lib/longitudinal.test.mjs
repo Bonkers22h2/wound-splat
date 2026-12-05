@@ -1,10 +1,53 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+
+test('wound review loads only the selected site and keeps unassigned scans accessible', async () => {
+  const calls = []
+  const api = {
+    listForPatient: async () => [
+      { id: 'one', wound_id: 'w1', status: 'rendered' },
+      { id: 'two', wound_id: 'w2', status: 'rendered' },
+      { id: 'legacy', wound_id: null, status: 'rendered' },
+    ],
+    get: async id => { calls.push(id); return { id, patient_id: 'p' } },
+    measurements: async () => null, tissue: async () => null,
+  }
+  const selected = await loadPatientHistory('p', api, 'w1')
+  assert.deepEqual(selected.scans.map(s => s.id), ['one'])
+  assert.deepEqual(calls, ['one'])
+  const unassigned = await loadPatientHistory('p', api, '')
+  assert.deepEqual(unassigned.scans.map(s => s.id), ['legacy'])
+})
 import { prepareScans, selectPair, measurementValue, measurementDelta, comparisonCsv, loadPatientHistory } from './longitudinal.mjs'
 
 const scan = (id, value, calibrated = true) => ({
   id, status: 'rendered', created_at: '2026-11-27T10:00:00Z',
   measurements: { scale_calibrated: calibrated, volume_cm3: value },
+})
+
+test('visit chronology and CSV use assessment, completion, then upload dates', () => {
+  const scans = [
+    { ...scan('late-completion', 2), created_at: '2026-11-20T00:00:00Z', completed_at: '2026-11-29T00:00:00Z' },
+    { ...scan('backdated', 3), assessed_at: '2026-11-10T00:00:00Z' },
+    scan('upload-fallback', 4),
+  ]
+  assert.deepEqual(prepareScans(scans).map(s => s.id), ['backdated', 'upload-fallback', 'late-completion'])
+  const csv = comparisonCsv({ name: 'Test', patient_code: 'P' }, scans[1], scans[0])
+  assert.match(csv, /"A","backdated","2026-11-10T00:00:00Z"/)
+  assert.match(csv, /"B","late-completion","2026-11-29T00:00:00Z"/)
+})
+
+test('history reorders enriched scan details when summaries omit completion dates', async () => {
+  const rows = [
+    { ...scan('a', 1), created_at: '2026-11-20T00:00:00Z' },
+    { ...scan('b', 2), created_at: '2026-11-21T00:00:00Z' },
+  ]
+  const api = {
+    listForPatient: async () => rows,
+    get: async id => ({ ...rows.find(s => s.id === id), patient_id: 'p', completed_at: id === 'a' ? '2026-11-29T00:00:00Z' : '2026-11-22T00:00:00Z' }),
+    measurements: async () => null, tissue: async () => null,
+  }
+  assert.deepEqual((await loadPatientHistory('p', api)).scans.map(s => s.id), ['b', 'a'])
 })
 
 test('demo values require explicit preview mode and never enter real exports', () => {

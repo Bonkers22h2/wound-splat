@@ -3,12 +3,9 @@ import { COLORS } from '@/lib/theme'
 
 // Clinical tissue legend for the wound review UI.
 const TISSUES = [
-  { key: 'granulation', label: 'Granulation', colour: 'rgb(16,185,129)',
-    note: 'healthy healing tissue' },
-  { key: 'fibrin', label: 'Fibrin', colour: 'rgb(245,158,11)',
-    note: 'yellow slough' },
-  { key: 'callus', label: 'Callus', colour: 'rgb(59,130,246)',
-    note: 'thickened skin at the edge' },
+  { key: 'granulation', label: 'Granulation', colour: COLORS.granulation, note: 'Healthy healing tissue' },
+  { key: 'fibrin', label: 'Fibrin', colour: COLORS.fibrin, note: 'Yellow slough' },
+  { key: 'callus', label: 'Callus', colour: COLORS.callus, note: 'Thickened skin at the edge' },
 ]
 
 export default function TissueBreakdown({ result }) {
@@ -16,10 +13,7 @@ export default function TissueBreakdown({ result }) {
 
   if (result.no_wound_detected) {
     return (
-      <div style={{
-        padding: '12px 14px', borderRadius: '8px', fontSize: '13px',
-        background: '#fffbeb', color: '#92400e', border: '1px solid #fde68a',
-      }}>
+      <div className="notice notice-warning">
         <strong>No wound found in that box.</strong>
         <p style={{ margin: '6px 0 0' }}>
           Less than 1% of the selection looked like wound tissue, so no
@@ -39,38 +33,47 @@ export default function TissueBreakdown({ result }) {
         return (
           <div key={key} style={{ marginBottom: '14px' }}>
             <div style={{
-              display: 'flex', justifyContent: 'space-between',
-              alignItems: 'baseline', marginBottom: '4px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'baseline',
+              marginBottom: '5px',
             }}>
-              <span style={{ fontSize: '13px', fontWeight: 600 }}>{label}</span>
-              <span style={{ fontSize: '15px', fontWeight: 700 }}>
+              <span style={{ fontSize: '13px', fontWeight: 700, color: COLORS.heading }}>{label}</span>
+              <span className="tabular" style={{ fontSize: '14px', fontWeight: 750, color: COLORS.heading }}>
                 {value.toFixed(1)}%
               </span>
             </div>
             <div style={{
-              height: '8px', borderRadius: '999px',
-              background: '#f3f4f6', overflow: 'hidden',
+              height: '8px',
+              borderRadius: '999px',
+              background: '#EAEFED',
+              overflow: 'hidden',
             }}>
               <div style={{
-                width: `${value}%`, height: '100%', background: colour,
+                width: `${value}%`,
+                height: '100%',
+                background: colour,
                 borderRadius: '999px',
               }} />
             </div>
-            <span style={{ fontSize: '11px', color: COLORS.textMuted }}>{note}</span>
+            <span style={{ fontSize: '12px', color: COLORS.textMuted }}>{note}</span>
           </div>
         )
       })}
 
       <p style={{
-        marginTop: '1rem', fontSize: '12px', lineHeight: 1.5,
-        color: COLORS.textMuted, borderTop: `1px solid ${COLORS.border}`,
-        paddingTop: '0.75rem',
+        marginTop: '14px',
+        fontSize: '12px',
+        lineHeight: 1.55,
+        color: COLORS.textMuted,
+        borderTop: `1px solid ${COLORS.border}`,
+        paddingTop: '12px',
       }}>
         Percentages describe the tissue the model identified in the selection and total 100%.
         Changing the selected area can change these results.
         {woundShare != null && (
           <> The model called <strong>{(woundShare * 100).toFixed(0)}%</strong> of
-          the box wound tissue; that figure does depend on the box, so draw it
+          the box wound tissue; that figure depends on the box, so draw it
           close around the wound.</>
         )}
       </p>

@@ -67,7 +67,7 @@ export default function LongitudinalReview() {
   </div></main></>
 }
 
-function PatientReview({ patient, preferredScanId, refresh }) {
+export function PatientReview({ patient, preferredScanId = '', refresh = 0, woundId }) {
   const router = useRouter()
   const params = useSearchParams()
   const [data, setData] = useState(null)
@@ -81,7 +81,7 @@ function PatientReview({ patient, preferredScanId, refresh }) {
       busy = true
       const revision = historyGuard.current.capture()
       try {
-        const history = await loadPatientHistory(patient.id, { ...scanApi, tissue: tissueApi.get })
+        const history = await loadPatientHistory(patient.id, { ...scanApi, tissue: tissueApi.get }, woundId)
         if (active && historyGuard.current.accepts(revision)) { setData(history); setError('') }
       } catch (err) {
         if (!active) return
@@ -95,14 +95,14 @@ function PatientReview({ patient, preferredScanId, refresh }) {
     load()
     const interval = setInterval(load, 15000)
     return () => { active = false; clearInterval(interval) }
-  }, [patient.id, router, refresh])
+  }, [patient.id, router, refresh, woundId])
 
   return <>
     {error && <div className="notice notice-error" role="alert">{error} {data && 'Showing the last loaded data.'}</div>}
     {!data && !error && <div className="analysis-card empty" role="status">Loading actual scan results…</div>}
     {data && <>
       {(data.pending > 0 || data.failed > 0) && <p className={styles.notice}>{data.pending} scan(s) processing or queued · {data.failed} failed. <Link href="/admin">Open Clinical Workspace</Link></p>}
-      <ReviewContent key={`${preferredScanId}-${params.get('baseline')}-${params.get('view')}`} patient={patient} scans={data.scans} preferredScanId={preferredScanId} baselineId={params.get('baseline')} initialView={params.get('view')} onTissueSaved={(id, tissue) => {
+      <ReviewContent key={`${preferredScanId}-${params.get('baseline')}-${params.get('view')}`} patient={patient} woundId={woundId} scans={data.scans} preferredScanId={preferredScanId} baselineId={params.get('baseline')} initialView={params.get('view')} onTissueSaved={(id, tissue) => {
         historyGuard.current.invalidate()
         setData(current => ({ ...current, scans: current.scans.map(scan => scan.id === id ? { ...scan, tissue } : scan) }))
       }} />

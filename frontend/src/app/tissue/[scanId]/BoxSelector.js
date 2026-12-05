@@ -14,8 +14,14 @@ export default function BoxSelector({ src, box, onChange, disabled, onInteractio
   const [notice, setNotice] = useState('')
 
   useEffect(() => {
-    setFailed(false)
-    setSize(imageNaturalSize(image.current))
+    let active = true
+    // A cached frame may have loaded before hydration attached onLoad.
+    queueMicrotask(() => {
+      if (!active) return
+      setFailed(false)
+      setSize(imageNaturalSize(image.current))
+    })
+    return () => { active = false }
   }, [src])
 
   useEffect(() => {
