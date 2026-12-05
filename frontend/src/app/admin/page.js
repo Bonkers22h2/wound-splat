@@ -24,7 +24,7 @@ export default function AdminPage() {
   const [queue, setQueue] = useState([])
   const [patients, setPatients] = useState([])
   const [summary, setSummary] = useState(null)
-  const [newPatient, setNewPatient] = useState({ name:'', patient_code:'' })
+  const [newPatient, setNewPatient] = useState({ name: '', patient_code: '' })
   const [message, setMessage] = useState('')
   const [messageIsError, setMessageIsError] = useState(false)
   const [loadError, setLoadError] = useState('')
@@ -32,6 +32,7 @@ export default function AdminPage() {
   const tab = ['queue', 'patients', 'register'].includes(params.get('tab')) ? params.get('tab') : 'queue'
   const setTab = value => router.push(`/admin?tab=${value}`, { scroll: false })
   const [query, setQuery] = useState('')
+  const [selectedPatient, setSelectedPatient] = useState(null)
 
   const createPatient = async () => {
     if (!newPatient.name.trim() || !newPatient.patient_code.trim()) return
@@ -47,7 +48,7 @@ export default function AdminPage() {
       const body = await res.json().catch(() => null)
       if (res.ok) {
         setMessage(`Patient ${body?.patient_code || newPatient.patient_code.trim()} created successfully.`)
-        setNewPatient({ name:'', patient_code:'' })
+        setNewPatient({ name: '', patient_code: '' })
         setRefreshTick(t => t + 1)
       } else {
         setMessageIsError(true)
@@ -95,9 +96,14 @@ export default function AdminPage() {
   const rendered = summary?.assessment_summary?.completed ?? queue.filter(s => s.status === 'rendered').length
   const queued = summary?.processing_status?.queued ?? queue.filter(s => s.status === 'queued').length
   const patientCount = summary?.patient_count ?? patients.length
+
+  const patientMap = new Map(patients.map(p => [p.id, p]))
   const filteredPatients = patients.filter(p =>
     `${p.name} ${p.patient_code}`.toLowerCase().includes(query.toLowerCase())
   )
+  const visibleQueue = selectedPatient
+    ? queue.filter(scan => scan.patient_id === selectedPatient.id)
+    : queue
 
   return (
     <>
@@ -108,34 +114,46 @@ export default function AdminPage() {
             <div>
               <div className="eyebrow">Clinical workspace</div>
               <h1 className="page-title">{session ? `Welcome, ${session.fullName}` : 'Clinical workspace'}</h1>
-              <p className="page-subtitle">Monitor scans and support patient wound care.</p>
+              <p className="page-subtitle">Monitor scans, manage patient records, and register new patients.</p>
             </div>
-            <div style={{ display:'flex', alignItems:'center', gap:'8px' }}>
-              <Link href="/longitudinal" className="btn btn-primary" style={{ minHeight:'40px' }}>Open longitudinal review</Link>
-              <div className="status status-calibrated">GPU active</div>
+            <div className="dashboard-header-actions">
+              <Link href="/longitudinal" className="btn btn-primary">Open longitudinal review</Link>
+              <span className={`status ${loadError ? 'status-failed' : 'status-calibrated'}`}>
+                {loadError ? 'API unreachable' : 'System ready'}
+              </span>
             </div>
           </div>
 
           {loadError && (
-            <div className="dashboard-banner notice notice-error" role="alert" style={{ marginBottom:'18px' }}>
+            <div className="dashboard-banner notice notice-error" role="alert" style={{ marginBottom: '18px' }}>
               <div><strong>Could not load workspace data</strong><span> · {loadError}</span></div>
               <button type="button" className="btn btn-secondary" onClick={() => setRefreshTick(t => t + 1)}>Retry</button>
             </div>
           )}
 
-          <div className="grid-4" style={{ marginBottom:'18px' }}>
-            <Stat label="In processing" value={processing} meta="Active reconstruction" tone="#0284C7" />
-            <Stat label="Queued" value={queued} meta="Waiting to start" tone="#0F766E" />
-            <Stat label="Completed" value={rendered} meta="Ready for review" tone="#10B981" />
-            <Stat label="Patients" value={patientCount} meta="Registered records" tone="#0F172A" />
+          <div className="grid-4" style={{ marginBottom: '18px' }}>
+            <Stat label="In processing" value={processing} meta="Active reconstruction" tone="var(--blue)" icon="activity" />
+            <Stat label="Queued" value={queued} meta="Waiting to start" tone="var(--text)" icon="clock" />
+            <Stat label="Completed" value={rendered} meta="Ready for review" tone="var(--teal)" icon="check" />
+            <Stat label="Patients" value={patientCount} meta="Registered records" tone="var(--heading)" icon="patient" />
           </div>
 
-          <div className="tabs" style={{ marginBottom:'18px' }}>
+          <div className="tabs" role="tablist" aria-label="Workspace sections" style={{ marginBottom: '18px' }}>
             {[
-              ['queue','activity','Processing queue'],['patients','patient','Patients'],['register','plus','Register patient'],
-            ].map(([key,icon,label]) => (
-              <button key={key} className={`tab ${tab === key ? 'active' : ''}`} onClick={() => setTab(key)} style={{ display:'flex', alignItems:'center', gap:'7px' }}>
-                <Icon name={icon} size={15} />{label}
+              ['queue', 'activity', 'Processing queue'],
+              ['patients', 'patient', 'Patients'],
+              ['register', 'plus', 'Register patient'],
+            ].map(([key, icon, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={tab === key}
+                className={`tab ${tab === key ? 'active' : ''}`}
+                onClick={() => setTab(key)}
+              >
+                <Icon name={icon} size={15} />
+                {label}
               </button>
             ))}
           </div>
@@ -143,36 +161,93 @@ export default function AdminPage() {
           {tab === 'queue' && (
             <div className="card">
               <div className="card-header">
-                <h2 className="card-title">Processing queue</h2>
-                <button className="btn btn-secondary" onClick={() => setRefreshTick(t => t + 1)} style={{ minHeight:'36px', padding:'7px 12px' }}>Refresh</button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  <h2 className="card-title">Processing queue</h2>
+                  {selectedPatient && (
+                    <span className="filter-chip">
+                      <span>{selectedPatient.name} ({selectedPatient.patient_code})</span>
+                      <button
+                        type="button"
+                        aria-label="Clear patient filter"
+                        onClick={() => setSelectedPatient(null)}
+                      >
+                        <Icon name="close" size={12} />
+                      </button>
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setRefreshTick(t => t + 1)}
+                  style={{ minHeight: '36px', padding: '7px 12px' }}
+                >
+                  <Icon name="refresh" size={14} />
+                  Refresh
+                </button>
               </div>
-              {queue.length === 0 ? (
-                <div className="empty"><div className="empty-icon">✓</div><strong style={{ color:'#334155', marginBottom:'5px' }}>No active scans</strong><span style={{ fontSize:'13px' }}>New patient submissions will appear here.</span></div>
+              {visibleQueue.length === 0 ? (
+                <div className="empty">
+                  <div className="empty-icon"><Icon name="check" size={20} /></div>
+                  <strong style={{ color: 'var(--heading)', marginBottom: '5px' }}>
+                    {selectedPatient ? 'No scans for this patient' : 'No active scans'}
+                  </strong>
+                  <span className="helper">
+                    {selectedPatient
+                      ? 'Submitted scans for this patient will appear here.'
+                      : 'New patient submissions will appear here.'}
+                  </span>
+                </div>
               ) : (
                 <div className="table-wrap">
-                  <table className="table"><thead><tr><th>Patient</th><th>Video</th><th>Status</th><th>Progress</th><th>Submitted</th><th></th></tr></thead><tbody>
-                    {queue.map(scan => (
-                      <tr key={scan.id}>
-                        <td><strong style={{ fontFamily:'ui-monospace, SFMono-Regular, monospace', color:'#334155' }}>{scan.patient_id?.slice(0,8)}…</strong></td>
-                        <td>{scan.video_filename}</td>
-                        <td><span className={`status status-${scan.status}`}>{scan.status}</span></td>
-                        <td style={{ minWidth:'180px' }}>
-                          {scan.status === 'processing' ? (
-                            <>
-                              <div style={{ fontSize:'12px', color:'#475569', marginBottom:'6px' }}>
-                                {scan.current_step_name ? `Step ${scan.current_step}/7 · ${scan.current_step_name}` : 'Starting…'}
-                              </div>
-                              <div className="progress-bar">
-                                <div style={{ width:`${scan.progress_percent || 0}%`, transition:'width .5s ease' }} />
-                              </div>
-                            </>
-                          ) : '—'}
-                        </td>
-                        <td className="muted">{scan.created_at ? new Date(scan.created_at).toLocaleString() : '—'}</td>
-                        <td>{scan.status === 'rendered' ? <Link href={`/longitudinal?scan=${encodeURIComponent(scan.id)}`} className="btn btn-secondary" style={{ minHeight:'34px', padding:'6px 10px' }}>Review</Link> : ''}</td>
-                      </tr>
-                    ))}
-                  </tbody></table>
+                  <table className="table">
+                    <thead>
+                      <tr><th>Patient</th><th>Video</th><th>Status</th><th>Progress</th><th>Submitted</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                      {visibleQueue.map(scan => {
+                        const patient = patientMap.get(scan.patient_id)
+                        return (
+                          <tr key={scan.id}>
+                            <td>
+                              {patient ? (
+                                <div>
+                                  <strong style={{ display: 'block' }}>{patient.name}</strong>
+                                  <span className="mono-code" style={{ fontSize: '12px' }}>{patient.patient_code}</span>
+                                </div>
+                              ) : (
+                                <strong className="mono-code">{scan.patient_id?.slice(0, 8)}…</strong>
+                              )}
+                            </td>
+                            <td>{scan.video_filename}</td>
+                            <td><span className={`status status-${scan.status}`}>{scan.status}</span></td>
+                            <td style={{ minWidth: '180px' }}>
+                              {scan.status === 'processing' ? (
+                                <>
+                                  <div style={{ fontSize: '12px', color: 'var(--text)', marginBottom: '6px' }}>
+                                    {scan.current_step_name ? `Step ${scan.current_step}/7 · ${scan.current_step_name}` : 'Starting…'}
+                                  </div>
+                                  <div className="progress-bar">
+                                    <div style={{ width: `${scan.progress_percent || 0}%`, transition: 'width .5s ease' }} />
+                                  </div>
+                                </>
+                              ) : '—'}
+                            </td>
+                            <td className="muted">{scan.created_at ? new Date(scan.created_at).toLocaleString() : '—'}</td>
+                            <td>
+                              {scan.status === 'rendered' ? (
+                                <div className="assessment-actions">
+                                  <Link href={`/longitudinal?scan=${encodeURIComponent(scan.id)}`} className="btn btn-secondary" style={{ minHeight: '34px', padding: '6px 10px', fontSize: '13px' }}>
+                                    Review 3D
+                                  </Link>
+                                </div>
+                              ) : ''}
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               )}
             </div>
@@ -182,37 +257,111 @@ export default function AdminPage() {
             <div className="card">
               <div className="card-header">
                 <h2 className="card-title">Patient records</h2>
-                <input className="input" style={{ maxWidth:'260px' }} value={query} onChange={e => setQuery(e.target.value)} placeholder="Search name or code" />
+                <input
+                  className="input"
+                  style={{ maxWidth: '260px', height: '38px' }}
+                  value={query}
+                  onChange={e => setQuery(e.target.value)}
+                  placeholder="Search name or code"
+                  aria-label="Search patients by name or code"
+                />
               </div>
               {filteredPatients.length === 0 ? (
-                <div className="empty"><div className="empty-icon">⌕</div><strong style={{ color:'#334155', marginBottom:'5px' }}>{query ? 'No matching patients' : 'No patients registered'}</strong><span style={{ fontSize:'13px' }}>{query ? 'Try a different name or patient code.' : 'Register a patient to create a record.'}</span></div>
+                <div className="empty">
+                  <div className="empty-icon"><Icon name="search" size={20} /></div>
+                  <strong style={{ color: 'var(--heading)', marginBottom: '5px' }}>
+                    {query ? 'No matching patients' : 'No patients registered'}
+                  </strong>
+                  <span className="helper">
+                    {query ? 'Try a different name or patient code.' : 'Register a patient to create a record.'}
+                  </span>
+                </div>
               ) : (
-                <div className="table-wrap"><table className="table"><thead><tr><th>Patient</th><th>Code</th><th>Registered</th><th>Status</th><th></th></tr></thead><tbody>
-                  {filteredPatients.map(p => (
-                    <tr key={p.id}>
-                      <td><div style={{ display:'flex', alignItems:'center', gap:'10px' }}><span className="record-avatar">{p.name?.slice(0,2).toUpperCase()}</span><strong>{p.name}</strong></div></td>
-                      <td style={{ color:'#0F766E', fontWeight:750, fontFamily:'ui-monospace, monospace' }}>{p.patient_code}</td>
-                      <td className="muted">{p.created_at ? new Date(p.created_at).toLocaleDateString() : '—'}</td>
-                      <td><span className="status status-rendered">Active</span></td>
-                      <td><Link href={`/longitudinal?patient=${encodeURIComponent(p.id)}`} className="btn btn-secondary" style={{ minHeight:'34px', padding:'6px 10px' }}>Open record</Link></td>
-                    </tr>
-                  ))}
-                </tbody></table></div>
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead>
+                      <tr><th>Patient</th><th>Code</th><th>Registered</th><th>Status</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                      {filteredPatients.map(p => (
+                        <tr key={p.id}>
+                          <td>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                              <span className="record-avatar">{p.name?.slice(0, 2).toUpperCase()}</span>
+                              <strong>{p.name}</strong>
+                            </div>
+                          </td>
+                          <td className="mono-code">{p.patient_code}</td>
+                          <td className="muted">{p.created_at ? new Date(p.created_at).toLocaleDateString() : '—'}</td>
+                          <td><span className="status status-rendered">Active</span></td>
+                          <td>
+                            <button
+                              type="button"
+                              className="btn btn-secondary"
+                              style={{ minHeight: '34px', padding: '6px 10px', fontSize: '13px' }}
+                              onClick={() => {
+                                setSelectedPatient(p)
+                                setTab('queue')
+                              }}
+                            >
+                              View scans
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
           )}
 
           {tab === 'register' && (
-            <div className="card" style={{ maxWidth:'720px' }}>
+            <div className="card" style={{ maxWidth: '720px' }}>
               <div className="card-header"><h2 className="card-title">Register a patient</h2></div>
               <div className="card-body">
-                <div className="grid-2" style={{ marginBottom:'16px' }}>
-                  <div className="field"><label className="label" htmlFor="patient-name">Full name</label><input id="patient-name" className="input" placeholder="e.g. Juan dela Cruz" value={newPatient.name} onChange={e => setNewPatient({ ...newPatient, name:e.target.value })} /></div>
-                  <div className="field"><label className="label" htmlFor="patient-code">Patient code</label><input id="patient-code" className="input" placeholder="e.g. PT-002" value={newPatient.patient_code} onChange={e => setNewPatient({ ...newPatient, patient_code:e.target.value })} /></div>
+                <div className="grid-2" style={{ marginBottom: '16px' }}>
+                  <div className="field">
+                    <label className="label" htmlFor="patient-name">Full name</label>
+                    <input
+                      id="patient-name"
+                      className="input"
+                      placeholder="e.g. Juan dela Cruz"
+                      value={newPatient.name}
+                      onChange={e => setNewPatient({ ...newPatient, name: e.target.value })}
+                    />
+                  </div>
+                  <div className="field">
+                    <label className="label" htmlFor="patient-code">Patient code</label>
+                    <input
+                      id="patient-code"
+                      className="input"
+                      placeholder="e.g. PT-002"
+                      value={newPatient.patient_code}
+                      onChange={e => setNewPatient({ ...newPatient, patient_code: e.target.value })}
+                    />
+                  </div>
                 </div>
-                <div className="notice notice-warning" style={{ marginBottom:'16px' }}>Only register a patient after confirming clinic consent and identity.</div>
-                <button className="btn btn-primary" onClick={createPatient} disabled={!newPatient.name.trim() || !newPatient.patient_code.trim()}>Create patient record</button>
-                {message && <div className={`notice ${messageIsError ? 'notice-error' : 'notice-success'}`} role={messageIsError ? 'alert' : 'status'} style={{ marginTop:'12px' }}>{message}</div>}
+                <div className="notice notice-warning" style={{ marginBottom: '16px' }}>
+                  Only register a patient after confirming clinic consent and identity.
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={createPatient}
+                  disabled={!newPatient.name.trim() || !newPatient.patient_code.trim()}
+                >
+                  Create patient record
+                </button>
+                {message && (
+                  <div
+                    className={`notice ${messageIsError ? 'notice-error' : 'notice-success'}`}
+                    role={messageIsError ? 'alert' : 'status'}
+                    style={{ marginTop: '12px' }}
+                  >
+                    {message}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -222,6 +371,17 @@ export default function AdminPage() {
   )
 }
 
-function Stat({ label, value, meta, tone }) {
-  return <div className="metric-card"><div className="metric-head"><span>{label}</span><span className="metric-icon" style={{ color:tone, background:`${tone}12` }}>•</span></div><div className="metric-value" style={{ color:tone }}>{value}</div><div className="metric-meta">{meta}</div></div>
+function Stat({ label, value, meta, tone, icon }) {
+  return (
+    <div className="metric-card">
+      <div className="metric-head">
+        <span>{label}</span>
+        <span className="metric-icon" style={{ color: tone }}>
+          <Icon name={icon} size={16} />
+        </span>
+      </div>
+      <div className="metric-value" style={{ color: tone }}>{value}</div>
+      <div className="metric-meta">{meta}</div>
+    </div>
+  )
 }

@@ -8,7 +8,7 @@ app = FastAPI(title="Wound-Splat API", version="1.0.0")
 @app.middleware("http")
 async def private_clinical_responses(request, call_next):
     response = await call_next(request)
-    if request.url.path.split("/")[1] in {"patients", "scans", "reports", "auth"}:
+    if request.url.path.split("/")[1] in {"patients", "scans", "reports", "auth", "longitudinal"}:
         # Applies to errors and FileResponse as well as JSON: an account switch
         # must reauthorize downloads instead of reusing another doctor's cache.
         response.headers["Cache-Control"] = "private, no-store"
@@ -23,7 +23,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-from app.routes import auth, scans, patients, reports, tissue
+from app.routes import auth, longitudinal, scans, patients, reports, tissue
 app.include_router(
     patients.router,
     prefix="/patients",
@@ -49,6 +49,13 @@ app.include_router(
     tissue.router,
     prefix="/scans",
     tags=["tissue"],
+    dependencies=[Depends(auth.get_current_doctor)],
+)
+
+app.include_router(
+    longitudinal.router,
+    prefix="/longitudinal",
+    tags=["longitudinal"],
     dependencies=[Depends(auth.get_current_doctor)],
 )
 
@@ -79,6 +86,8 @@ def add_missing_columns():
     new_columns = {
         "reference_object": "VARCHAR",
         "scale_cm_per_unit": "FLOAT",
+        "wound_id": "VARCHAR",
+        "assessed_at": "DATETIME",
     }
     with engine.begin() as conn:
         existing = {row[1] for row in conn.execute(text("PRAGMA table_info(scans)"))}

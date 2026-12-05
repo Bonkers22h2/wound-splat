@@ -1,8 +1,8 @@
 // Explicit return destinations work on refresh/new tabs without relying on
 // browser history, which might contain login, another patient, or another site.
-export function reviewHref(patient, scan, baseline, view) {
+export function reviewHref(patient, scan, baseline, view, wound) {
   const query = new URLSearchParams()
-  for (const [key, value] of Object.entries({ patient, scan, baseline, view })) {
+  for (const [key, value] of Object.entries({ patient, scan, baseline, view, wound })) {
     if (value) query.set(key, value)
   }
   return '/longitudinal' + (query.size ? `?${query}` : '')
@@ -15,7 +15,7 @@ export function returnDestination(value, scanId, allowViewer = true) {
     const url = new URL(value, 'https://local.invalid')
     if (url.origin !== 'https://local.invalid') return fallback
     const routes = {
-      '/longitudinal': ['Back to Longitudinal', ['patient', 'scan', 'baseline', 'view']],
+      '/longitudinal': ['Back to Longitudinal', ['patient', 'scan', 'baseline', 'view', 'wound']],
       '/patient': ['Back to Patient Portal', ['patient', 'tab']],
       '/dashboard': ['Back to Dashboard', []],
       '/admin': ['Back to Clinical Workspace', ['tab']],
