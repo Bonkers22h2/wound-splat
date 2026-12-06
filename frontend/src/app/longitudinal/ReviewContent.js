@@ -4,11 +4,13 @@ import Link from 'next/link'
 import { scanUrls } from '@/lib/api'
 import { assessmentDate, comparisonCsv, formatMeasurement, measurementDelta, measurementRows, measurementValue, selectPair } from '@/lib/longitudinal.mjs'
 import ReviewViewport from './ReviewViewport'
+import MetricTrendChart from './MetricTrendChart'
 import TissueSelection from '../tissue/[scanId]/TissueSelection'
 import styles from './longitudinal.module.css'
 import { reviewHref, standaloneHref } from '@/lib/scanNavigation.mjs'
 
 const date = value => value ? new Date(value).toLocaleString() : 'Date unavailable'
+const calibrated = scan => scan.scale_calibrated ?? scan.measurements?.scale_calibrated
 const tissues = [['granulation', 'Granulation', '#10B981'], ['fibrin', 'Fibrin', '#F59E0B'], ['callus', 'Callus', '#3B82F6']]
 
 export function ReviewContent({ patient, scans, preferredScanId = '', baselineId = '', initialView = '', onTissueSaved, woundId }) {
@@ -19,9 +21,6 @@ export function ReviewContent({ patient, scans, preferredScanId = '', baselineId
   })
   const [viewMode, setViewMode] = useState(['side', 'overlay', '3d'].includes(initialView) ? initialView : scans.length > 1 ? 'side' : '3d')
   const [showTissue, setShowTissue] = useState(false)
-  const hasDemo = scans.some(s => s.measurements?.demo_preview?.synthetic === true)
-  const [showDemo, setShowDemo] = useState(hasDemo)
-  const demo = hasDemo && showDemo
   const fallback = selectPair(scans, preferredScanId)
   const b = scans.find(s => s.id === pair.b) || scans.find(s => s.id === fallback.b)
   const a = scans.find(s => s.id === pair.a && s.id !== b?.id) || scans.find(s => s.id === fallback.a && s.id !== b?.id)
@@ -39,7 +38,7 @@ export function ReviewContent({ patient, scans, preferredScanId = '', baselineId
     setShowTissue(true)
   }
   const exportSummary = () => {
-    if (demo || !a) return
+    if (!a) return
     const url = URL.createObjectURL(new Blob([comparisonCsv(patient, a, b)], { type: 'text/csv;charset=utf-8' }))
     const anchor = document.createElement('a')
     anchor.href = url
@@ -65,7 +64,7 @@ export function ReviewContent({ patient, scans, preferredScanId = '', baselineId
             <strong>Visit {index + 1}{index === 0 ? ' · First scan' : ''}</strong>
             <span>{date(assessmentDate(scan))}</span>
             <span>{scan.frames_registered ?? '—'} / {scan.frames_extracted ?? '—'} frames registered</span>
-            <div><span className={`mini-status ${scan.measurements?.scale_calibrated ? 'calibrated' : 'uncalibrated'}`}>{scan.measurements?.scale_calibrated ? 'Calibrated' : 'Uncalibrated'}</span>
+            <div><span className={`mini-status ${calibrated(scan) ? 'calibrated' : 'uncalibrated'}`}>{calibrated(scan) ? 'Calibrated' : 'Uncalibrated'}</span>
               <span className="rate">{scan.registration_rate == null ? 'Quality unavailable' : `${scan.registration_rate}% registered`}</span></div>
           </div>
         </div>)}
@@ -114,24 +113,19 @@ export function ReviewContent({ patient, scans, preferredScanId = '', baselineId
       </>}
     </section>
 
-    {hasDemo && <div className="comparison-warning" role="status"><span className="warning-symbol">!</span><div>
-      <strong>{demo ? 'Demo measurements — not actual scan results' : 'Actual measurements shown'}</strong>
-      <p>{demo ? 'The table and graph below use random sample values for a UI preview only. They do not show measured sizes or healing. Original measurements, calibration, 3D scans, tissue analysis, and PDF reports are unchanged. Comparison export is disabled during preview.' : 'Uncalibrated physical measurements remain unavailable. Saved demo values are hidden.'}</p>
-      <button className="btn btn-secondary" aria-pressed={demo} onClick={() => setShowDemo(value => !value)}>{demo ? 'Show actual measurements' : 'Show demo measurements'}</button>
-    </div></div>}
     <div className="analysis-grid">
-      <section className="analysis-card"><div className="analysis-header"><div><span className="section-kicker">Geometric comparison</span><h2>Measurement deltas{demo && ' · Demo'}</h2></div><span className="decision-badge">{demo ? 'Synthetic preview' : 'Decision support'}</span></div>
+      <section className="analysis-card"><div className="analysis-header"><div><span className="section-kicker">Geometric comparison</span><h2>Measurement deltas</h2></div><span className="decision-badge">Decision support</span></div>
         <div className="measurement-table"><div className="measurement-row measurement-head"><span>Metric</span><span>Scan A</span><span>Scan B</span><span>Apparent change</span></div>
           {measurementRows.map(({ key, label: title, unit }) => {
-            const delta = measurementDelta(a, b, key, demo)
+            const delta = measurementDelta(a, b, key)
             return <div className="measurement-row" key={key}><strong>{title}</strong>
-              <span>{formatMeasurement(measurementValue(a, key, demo), unit)}</span><span>{formatMeasurement(measurementValue(b, key, demo), unit)}</span>
-              <div className="delta-values">{delta ? <><span className="delta negative">{formatMeasurement(delta.absolute, unit)}</span><span className="delta-percent negative">{delta.percent === null ? 'N/A %' : `${delta.percent.toFixed(1)}%`}</span></> : 'Unavailable'}</div>
+              <span>{formatMeasurement(measurementValue(a, key), unit)}</span><span>{formatMeasurement(measurementValue(b, key), unit)}</span>
+              <div className="delta-values">{delta ? <><span className={`delta delta-${delta.absolute > 0 ? 'increase' : delta.absolute < 0 ? 'decrease' : 'unchanged'}`}>{delta.absolute > 0 ? 'Increase: +' : delta.absolute < 0 ? 'Decrease: ' : 'No change: '}{formatMeasurement(delta.absolute, unit)}</span><span className="delta-percent">{delta.percent === null ? 'N/A %' : `${delta.percent > 0 ? '+' : ''}${delta.percent.toFixed(1)}%`}</span></> : 'Unavailable'}</div>
             </div>
           })}
         </div>
       </section>
-      <section className="analysis-card trend-card"><div className="analysis-header"><div><span className="section-kicker">Multi-visit trend</span><h2>Volume &amp; depth{demo && ' · Demo'}</h2></div></div><TrendChart scans={scans} demo={demo} /></section>
+      <section className="analysis-card trend-card"><div className="analysis-header"><div><span className="section-kicker">Multi-visit trend</span><h2>Volume &amp; depth</h2></div></div><MetricTrendChart scans={scans} /></section>
     </div>
 
     <section className="analysis-card tissue-card"><div className="analysis-header"><div><span className="section-kicker">Tissue segmentation</span><h2>Tissue composition</h2></div>
@@ -151,7 +145,7 @@ export function ReviewContent({ patient, scans, preferredScanId = '', baselineId
       </div>
     </section>
     <footer className="clinical-footer"><div className="disclaimer"><strong>Clinical decision-support prototype</strong><p>Automated measurements and tissue breakdowns are not a diagnosis or guaranteed biological healing claim. Confirm interpretations with clinical assessment.</p></div>
-      <button className="export-button" disabled={!a || demo} title={demo ? 'Switch to actual measurements to export' : !a ? 'A second completed scan is needed' : 'Download actual measurements and saved tissue results'} onClick={exportSummary}>Export Comparison Summary <span>CSV</span></button>
+      <button className="export-button" disabled={!a} title={!a ? 'A second completed scan is needed' : 'Download actual measurements and saved tissue results'} onClick={exportSummary}>Export Comparison Summary <span>CSV</span></button>
     </footer>
   </div>
 }
@@ -171,26 +165,4 @@ function FrameOverlay({ a, b }) {
         <label className={styles.overlayControl}>Current frame opacity: {opacity}%<input aria-label="Current frame opacity" type="range" min="0" max="100" value={opacity} onChange={e => setOpacity(Number(e.target.value))} /></label>}
     </div>
   </>
-}
-
-function TrendChart({ scans, demo = false }) {
-  const latest = scans.at(-1)
-  const series = [['volume_cm3', 'Volume', 'cm³', '#0284C7'], ['max_depth_mm', 'Max depth', 'mm', '#0F766E']]
-  return <div className="trend-chart"><div className="trend-summary">{series.map(([key, title, unit, color]) => <div key={key}><i className="trend-dot" style={{ background: color }} /><span>{title}</span><strong>{formatMeasurement(measurementValue(latest, key, demo), unit)}</strong></div>)}</div>
-    {scans.length < 2 ? <p className={styles.notice}>A second completed scan is needed to show a trend.</p> : <>
-      <svg viewBox="0 0 430 180" role="img" aria-label={demo ? 'Demo volume and depth across visits; synthetic values, each series independently scaled' : 'Actual calibrated volume and depth across visits; each series independently scaled'}>
-        {[30, 70, 110, 150].map(y => <line key={y} x1="28" x2="410" y1={y} y2={y} stroke="#E2E8F0" />)}
-        {series.map(([key, , unit, color]) => {
-          const values = scans.map(s => measurementValue(s, key, demo))
-          const max = Math.max(1, ...values.filter(v => v !== null))
-          const points = values.map((v, i) => v === null ? null : { x: 40 + i * 350 / (scans.length - 1), y: 150 - v / max * 120, v })
-          return <g key={key}>{points.map((point, i) => point && <g key={i}>
-            {points[i - 1] && <line x1={points[i - 1].x} y1={points[i - 1].y} x2={point.x} y2={point.y} stroke={color} strokeWidth="2" />}
-            <circle cx={point.x} cy={point.y} r="4" fill="white" stroke={color} strokeWidth="2"><title>{`${demo ? 'Demo · ' : ''}Visit ${i + 1}: ${point.v} ${unit}`}</title></circle>
-          </g>)}</g>
-        })}
-        {scans.map((s, i) => <text key={s.id} x={40 + i * 350 / (scans.length - 1)} y="174" textAnchor="middle" fill="#64748B" fontSize="10">{i + 1}</text>)}
-      </svg><p className="helper">Visit number · Each series independently scaled. {demo ? 'Random demo values only; not evidence of healing. Scans without demo values are not plotted.' : 'Missing or uncalibrated values are not plotted.'}</p>
-    </>}
-  </div>
 }

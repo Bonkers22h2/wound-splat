@@ -47,17 +47,17 @@ export function selectPair(scans, preferredId = '') {
   return { a, b }
 }
 
-export function measurementValue(scan, key, demo = false) {
-  // Demo mode never falls back to real data, nor changes the calibration flag.
-  const measurements = demo ? scan?.measurements?.demo_preview : scan?.measurements
-  if (demo ? measurements?.synthetic !== true : (!measurements?.scale_calibrated || measurements.measurement_status === 'boundary_review_required')) return null
+export function measurementValue(scan, key) {
+  // Never use synthetic preview values, including records saved for old UI demos.
+  const measurements = scan?.measurements
+  if (measurements?.synthetic || !measurements?.scale_calibrated || measurements.measurement_status === 'boundary_review_required') return null
   const value = measurements[key]
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
 }
 
-export function measurementDelta(a, b, key, demo = false) {
-  const previous = measurementValue(a, key, demo)
-  const current = measurementValue(b, key, demo)
+export function measurementDelta(a, b, key) {
+  const previous = measurementValue(a, key)
+  const current = measurementValue(b, key)
   if (!a || !b || a.id === b.id || previous === null || current === null) return null
   const absolute = current - previous
   return { absolute, percent: previous === 0 ? null : absolute / previous * 100 }

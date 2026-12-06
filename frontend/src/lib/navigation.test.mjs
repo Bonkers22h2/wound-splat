@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -51,7 +51,9 @@ function loadComponent(filename) {
       const path = specifier.startsWith('@/')
         ? resolve(srcRoot, specifier.slice(2))
         : resolve(dirname(filename), specifier)
-      return loadComponent(/\.m?js$/.test(path) ? path : `${path}.js`)
+      const resolved = /\.(m?js|tsx?)$/.test(path) ? path
+        : ['.js', '.ts', '.tsx'].map(ext => path + ext).find(candidate => existsSync(candidate))
+      return loadComponent(resolved)
     }
     return require(specifier)
   }
@@ -62,20 +64,103 @@ function loadComponent(filename) {
 const Navbar = loadComponent(resolve(srcRoot, 'app/components/Navbar.js')).default
 const Dashboard = loadComponent(resolve(srcRoot, 'app/dashboard/page.js')).default
 
-test('saved demo measurements render labelled table and graph, with comparison export disabled', () => {
+test('trend card provides separate numeric axes, dates and accessible values', () => {
+  const { ReviewContent } = loadComponent(resolve(srcRoot, 'app/longitudinal/ReviewContent.js'))
+  const scans = [
+    { id: 'a', created_at: '2026-12-01T00:00:00Z', measurements: { scale_calibrated: true, volume_cm3: 2, max_depth_mm: 3 } },
+    { id: 'b', created_at: '2026-12-11T00:00:00Z', measurements: { scale_calibrated: true, volume_cm3: 4, max_depth_mm: 2 } },
+  ]
+  const markup = renderToStaticMarkup(createElement(ReviewContent, { patient: { id: 'p' }, scans }))
+  assert.match(markup, /Volume \(cm³\)/)
+  assert.match(markup, /Max depth \(mm\)/)
+  assert.match(markup, /Dec 1, 2026/)
+  assert.match(markup, /Dec 11, 2026/)
+  assert.match(markup, /View exact trend values/)
+  assert.match(markup, /Increase/)
+  assert.match(markup, /Decrease/)
+  assert.doesNotMatch(markup, /class="delta negative"/)
+})
+
+test('clinic branding is configurable in navbar and dashboard without using cached clinic text', () => {
+  process.env.NEXT_PUBLIC_CLINIC_NAME = 'Test Community Clinic'
+  modules.clear()
+  const Nav = loadComponent(resolve(srcRoot, 'app/components/Navbar.js')).default
+  const Dash = loadComponent(resolve(srcRoot, 'app/dashboard/page.js')).default
+  assert.match(renderToStaticMarkup(createElement(Nav)), /Test Community Clinic/)
+  assert.match(renderToStaticMarkup(createElement(Dash)), /Test Community Clinic/)
+  delete process.env.NEXT_PUBLIC_CLINIC_NAME
+  modules.clear()
+})
+
+test('longitudinal opens the scan-comparison screen while keeping wound management controls', () => {
+  const Page = loadComponent(resolve(srcRoot, 'app/longitudinal/page.tsx')).default
+  const markup = renderToStaticMarkup(createElement(Page))
+  assert.match(markup, /<h1[^>]*>Scan comparison<\/h1>/)
+  assert.match(markup, /Select patient and tracked wound/)
+  assert.match(markup, /New wound/)
+  assert.match(markup, /Refresh/)
+  assert.doesNotMatch(markup, /Preview sample data|Maria Santos|PT-001|WS-00/)
+  assert.doesNotMatch(markup, /<h1[^>]*>Wound progress<\/h1>/)
+})
+
+test('saved demo measurements cannot populate the real comparison table or graph', () => {
   const { ReviewContent } = loadComponent(resolve(srcRoot, 'app/longitudinal/ReviewContent.js'))
   const markup = renderToStaticMarkup(createElement(ReviewContent, {
     patient: { name: 'Test', id: 'p' },
     scans: [1, 2].map(i => ({ id: `s${i}`, measurements: { scale_calibrated: false,
       demo_preview: { synthetic: true, volume_cm3: 5 - i, max_depth_mm: 7 - i } } })),
   }))
-  assert.match(markup, /Demo measurements — not actual scan results/)
-  assert.match(markup, /Show actual measurements/)
-  assert.match(markup, /3\.00 cm³/)
-  assert.equal((markup.match(/<circle /g) || []).length, 4)
-  assert.match(markup, /aria-label="Demo volume and depth/)
-  assert.match(markup, /class="export-button" disabled=""/)
+  assert.doesNotMatch(markup, /Demo measurements|Show demo|Synthetic preview|3\.00 cm³/)
+  assert.equal((markup.match(/<circle /g) || []).length, 0)
+  assert.match(markup, /aria-label="Actual calibrated volume and depth/)
+  assert.match(markup, /Unavailable/)
   assert.match(markup, /Uncalibrated/)
+})
+
+test('live measurement and tissue values drive the comparison instead of stored demo values', () => {
+  const { ReviewContent } = loadComponent(resolve(srcRoot, 'app/longitudinal/ReviewContent.js'))
+  const scans = [
+    { id: 'real-first', created_at: '2026-12-01T00:00:00Z', measurements: { scale_calibrated: true, volume_cm3: 12.34, max_depth_mm: 6.7, demo_preview: { synthetic: true, volume_cm3: 999, max_depth_mm: 999 } } },
+    { id: 'real-second', created_at: '2026-12-02T00:00:00Z', measurements: { scale_calibrated: true, volume_cm3: 7.89, max_depth_mm: 4.2, demo_preview: { synthetic: true, volume_cm3: 888, max_depth_mm: 888 } },
+      tissue: { percentages: { granulation: 43.2, fibrin: 35.1, callus: 21.7 }, wound_fraction_of_box: 0.36 } },
+  ]
+  const markup = renderToStaticMarkup(createElement(ReviewContent, { patient: { id: 'p' }, scans }))
+  assert.match(markup, /12\.34 cm³/)
+  assert.match(markup, /7\.89 cm³/)
+  assert.match(markup, /-4\.45 cm³/)
+  assert.match(markup, /43\.2%/)
+  assert.match(markup, /36\.0%/)
+  assert.equal((markup.match(/<circle /g) || []).length, 4)
+  assert.doesNotMatch(markup.replace(/<[^>]*>/g, ''), /\b999\b|\b888\b|Synthetic preview|Show demo/)
+
+})
+
+test('loading failures expose retry and stale-data warnings, while processing failures hide raw logs', () => {
+  const { LoadError, ScanFailure } = loadComponent(resolve(srcRoot, 'app/components/LoadError.js'))
+  const retry = renderToStaticMarkup(createElement(LoadError, { error: 'Connection unavailable', stale: true, onRetry: () => {} }))
+  assert.match(retry, /role="alert"/)
+  assert.match(retry, /Connection unavailable/)
+  assert.match(retry, /Last loaded data/)
+  assert.match(retry, /Retry/)
+  assert.equal(renderToStaticMarkup(createElement(LoadError, { error: '' })), '')
+  const failed = renderToStaticMarkup(createElement(ScanFailure, { scan: { status: 'failed', failure_message: 'Camera reconstruction failed. Try a steady recording.', error_message: 'private C:/records/patient' } }))
+  assert.match(failed, /Camera reconstruction failed/)
+  assert.doesNotMatch(failed, /private|C:\//)
+})
+
+test('standalone viewer makes measurement failures visible with retry', () => {
+  const Sidebar = loadComponent(resolve(srcRoot, 'app/viewer/[scanId]/ViewerSidebar.js')).default
+  const markup = renderToStaticMarkup(createElement(Sidebar, { scanId: 'actual-scan', measurements: null, measurementError: 'Measurements could not load.', onRetryMeasurements: () => {} }))
+  assert.match(markup, /Measurements could not load/)
+  assert.match(markup, /Retry/)
+})
+
+test('a calibrated scan with withheld geometry retains its calibration badge without plotting numbers', () => {
+  const { ReviewContent } = loadComponent(resolve(srcRoot, 'app/longitudinal/ReviewContent.js'))
+  const markup = renderToStaticMarkup(createElement(ReviewContent, { patient: { id: 'p' }, scans: [{ id: 'withheld', scale_calibrated: true, measurements: null }] }))
+  assert.match(markup, /mini-status calibrated/)
+  assert.equal((markup.match(/<circle /g) || []).length, 0)
+  assert.match(markup, /Unavailable/)
 })
 
 for (const [label, profile] of [['signed in', clinician], ['session still hydrating', null]]) {

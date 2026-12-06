@@ -12,13 +12,16 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from typing import Any
+import hashlib
+import json
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
-from app.models.db import Doctor, DoctorObservation, Patient, PatientOwnership, Scan, Wound
+from app.models.db import Doctor, DoctorObservation, Patient, PatientOwnership, Scan, ScanStatus, Wound
 from app.access import owned_patients, owned_scans
 from app.routes.auth import get_current_doctor
 from app.services.longitudinal_service import (
@@ -36,6 +39,65 @@ from app.services.longitudinal_service import (
 )
 
 router = APIRouter()
+
+
+@router.get('/patients/{patient_id}/review')
+def review_snapshot(
+    patient_id: str, wound_id: str = '',
+    if_none_match: str | None = Header(default=None),
+    current_doctor: Doctor = Depends(get_current_doctor), db: Session = Depends(get_db),
+):
+    """One owner-scoped snapshot drives the entire review, never per-scan polling.
+
+    ETags are checked only AFTER authorization and fresh data loading. No shared
+    clinical cache, paths, demo samples or raw processing errors are returned.
+    """
+    from app.routes.scans import _scan_detail
+    from app.routes.tissue import _as_dict as tissue_dict
+
+    _get_patient_or_404(db, patient_id, current_doctor.id)
+    wound = _get_wound_or_404(db, wound_id, current_doctor.id) if wound_id else None
+    if wound and wound.patient_id != patient_id:
+        raise HTTPException(status_code=404, detail='Wound not found')
+    scans = sort_scans_chronologically(db.query(Scan).options(
+        joinedload(Scan.measurements), joinedload(Scan.tissue_result)
+    ).filter(Scan.patient_id == patient_id, Scan.wound_id == (wound_id or None)).all())
+    notes = (db.query(DoctorObservation).options(joinedload(DoctorObservation.doctor))
+             .filter(DoctorObservation.wound_id == wound_id)
+             .order_by(DoctorObservation.observed_at.desc(), DoctorObservation.created_at.desc()).all()) if wound else []
+    baseline = effective_assessment_datetime(scans[0]) if scans else None
+    assessments = [build_assessment_record(scan, i + 1, baseline, [n for n in notes if n.scan_id == scan.id])
+                   for i, scan in enumerate(scans)]
+    review_scans = []
+    for scan, record in zip(scans, assessments):
+        if scan.status != ScanStatus.RENDERED:
+            continue
+        values = record['measurements']
+        tissue = tissue_dict(scan.tissue_result) if scan.tissue_result else None
+        if tissue:
+            tissue['created_at'] = as_utc_iso(scan.tissue_result.created_at)
+        review_scans.append({
+            **_scan_detail(scan),
+            'scale_calibrated': record['scale_calibrated'],
+            'measurements': {
+                **values, 'scale_calibrated': record['scale_calibrated'],
+                'measurement_status': record['measurement_status'],
+                'measurement_mode': record['measurement_mode'],
+            } if values is not None else None,
+            'tissue': tissue, 'issues': record['caveats'],
+        })
+    payload = {
+        'scans': review_scans,
+        'pending': sum(s.status in (ScanStatus.QUEUED, ScanStatus.PROCESSING) for s in scans),
+        'failed': sum(s.status == ScanStatus.FAILED for s in scans),
+        'assessments': assessments,
+        'summary': compute_metric_statistics(assessments) if wound else None,
+        'observations': [serialize_observation(n) for n in notes],
+    }
+    etag = '"' + hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest() + '"'
+    if if_none_match == etag:
+        return Response(status_code=304, headers={'ETag': etag})
+    return JSONResponse(payload, headers={'ETag': etag})
 
 
 def _normalize_required_text(value: str, label: str) -> str:

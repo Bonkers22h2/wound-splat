@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
 import Image from 'next/image'
 import Navbar from '../../components/Navbar'
@@ -8,6 +8,8 @@ import useWoundViewer from './useWoundViewer'
 import OrientationControls from './OrientationControls'
 import ViewerSidebar from './ViewerSidebar'
 import { DEMO_MEASUREMENTS } from '@/lib/demo'
+import { createSnapshotLoader } from '@/lib/reviewSnapshot.mjs'
+import { retainClinicalData } from '@/lib/sessionGuard.mjs'
 
 export default function ViewerPage() {
   const { scanId } = useParams()
@@ -22,14 +24,28 @@ function ScanViewer({ scanId, returnTo }) {
     toggleSmooth, fullScene, fullLoading, toggleFullScene } = useWoundViewer(scanId)
 
   const [measurements, setMeasurements] = useState(demoMode ? DEMO_MEASUREMENTS : null)
+  const [measurementError, setMeasurementError] = useState('')
+  const [measurementsLoading, setMeasurementsLoading] = useState(!demoMode)
+  const measurementLoader = useRef(null)
 
   useEffect(() => {
     if (demoMode) return
-    let active = true
-    scanApi.measurements(scanId).then(data => {
-      if (active) setMeasurements(data)
-    }).catch(() => {})
-    return () => { active = false }
+    const loader = createSnapshotLoader(
+      async () => {
+        const data = await scanApi.measurements(scanId)
+        if (data?.status && data.status !== 'rendered') throw new Error(data.status === 'failed' ? 'Processing failed. Open Clinical Workspace for details.' : 'Measurements are not ready yet. Wait for processing to finish, then retry.')
+        return { data, etag: null }
+      },
+      setMeasurements,
+      err => {
+        setMeasurementError(err?.message || '')
+        setMeasurementsLoading(false)
+        if (err) setMeasurements(current => retainClinicalData(current, err))
+      },
+    )
+    measurementLoader.current = loader
+    void loader.check()
+    return () => { loader.dispose(); measurementLoader.current = null }
   }, [scanId, demoMode])
 
   const viewerReady = !loading && !error
@@ -78,6 +94,9 @@ function ScanViewer({ scanId, returnTo }) {
           returnTo={returnTo}
           scanId={scanId}
           measurements={measurements}
+          measurementError={measurementError}
+          measurementsLoading={measurementsLoading}
+          onRetryMeasurements={() => { setMeasurementsLoading(true); void measurementLoader.current?.refresh() }}
           splatView={splatView}
           splatLoading={splatLoading}
           onToggleSplat={toggleSplat}

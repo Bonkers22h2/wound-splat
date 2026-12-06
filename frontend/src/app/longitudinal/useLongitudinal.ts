@@ -1,12 +1,20 @@
 // Data-loading hook for longitudinal wound monitoring. Keeps API state,
 // auth redirects, and mutations out of page.tsx — the same split used by
 // viewer/[scanId]/useWoundViewer.js.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { longitudinalApi, patientApi, scanApi } from '@/lib/api'
 import { loadWoundContext } from '@/lib/woundContext.mjs'
 import { clearSession } from '@/lib/auth'
-import type { CalibrationStatus, WoundMeasurements } from '@/lib/longitudinalFixtures'
+import { createSnapshotLoader } from '@/lib/reviewSnapshot.mjs'
+import { retainClinicalData } from '@/lib/sessionGuard.mjs'
+export interface WoundMeasurements {
+  surface_area_cm2: number
+  volume_cm3: number
+  max_depth_mm: number
+  width_cm: number
+  height_cm: number
+}
 
 export interface PatientRecord {
   id: string
@@ -45,7 +53,7 @@ export interface ApiAssessment {
   frames_extracted: number | null
   registration_rate: number | null
   scale_calibrated: boolean
-  calibration_status: CalibrationStatus
+  calibration_status: 'calibrated' | 'uncalibrated'
   alignment_status: 'unregistered'
   frame_registration_quality: 'good' | 'moderate' | 'poor'
   is_complete: boolean
@@ -99,41 +107,6 @@ export interface WoundSummaryResponse {
   caveats: string[]
 }
 
-export interface CompareResponse {
-  days_between: number
-  comparable_scale: boolean
-  scale_caveat: boolean
-  trend: { code: string; label: string; tone: 'positive' | 'negative' | 'neutral' }
-  geometric_changes: Record<
-    string,
-    {
-      label: string
-      unit: string
-      primary: boolean
-      baseline: number | null
-      comparison: number | null
-      absolute_change: number | null
-      percent_change: number | null
-      change_per_week: number | null
-      direction: string
-    }
-  >
-  tissue_comparison: {
-    available: boolean
-    status: string
-    shifts: Record<
-      string,
-      {
-        label: string
-        baseline_percent: number
-        comparison_percent: number
-        percentage_point_change: number
-      }
-    > | null
-  }
-  caveats: string[]
-}
-
 export interface ObservationRecord {
   id: string
   wound_id: string
@@ -160,22 +133,22 @@ interface ContextData {
   assessments: ApiAssessment[]
   summary: WoundSummaryResponse | null
   observations: ObservationRecord[]
+  reviewHistory: { scans: Record<string, unknown>[]; pending: number; failed: number } | null
 }
-const EMPTY: ContextData = { patients: [], selectedPatientId: '', selectedWoundId: '', wounds: [], unassignedScans: [], assessments: [], summary: null, observations: [] }
+const EMPTY: ContextData = { patients: [], selectedPatientId: '', selectedWoundId: '', wounds: [], unassignedScans: [], assessments: [], summary: null, observations: [], reviewHistory: null }
 
-export default function useLongitudinal(samplePreview: boolean) {
+export default function useLongitudinal() {
   const router = useRouter()
   const params = useSearchParams()
   const query = params.toString()
   const [refreshTick, setRefreshTick] = useState(0)
-  const key = query + ':' + refreshTick + ':' + samplePreview
+  const key = query
+  const reviewLoader = useRef<ReturnType<typeof createSnapshotLoader> | null>(null)
   const [snapshot, setSnapshot] = useState<{key: string; data: ContextData; error: string} | null>(null)
   // The key prevents a previous patient's data being rendered even before the
   // effect cleanup runs; late completions are also ignored by the active flag.
   const current = snapshot?.key === key ? snapshot : null
   const data = current?.data || EMPTY
-  const [scanAId, setScanAId] = useState('')
-  const [scanBId, setScanBId] = useState('')
   const handleAuthError = useCallback((err: unknown, fallback: string) => {
     void fallback
     const error = err as { status?: number; message?: string }
@@ -188,38 +161,46 @@ export default function useLongitudinal(samplePreview: boolean) {
   }, [router, query])
 
   useEffect(() => {
-    if (samplePreview) return
     let active = true
+    let interval: ReturnType<typeof setInterval> | undefined
+    let loader: ReturnType<typeof createSnapshotLoader> | null = null
     const load = async () => {
       try {
         const context = await loadWoundContext(new URLSearchParams(query), {
           patients: patientApi.list, scan: scanApi.get, wounds: longitudinalApi.listPatientWounds,
         })
-        let assessments: ApiAssessment[] = []
-        let summary: WoundSummaryResponse | null = null
-        let observations: ObservationRecord[] = []
-        if (context.selectedWoundId) {
-          const [history, stats, notes] = await Promise.all([
-            longitudinalApi.getAssessments(context.selectedWoundId),
-            longitudinalApi.getSummary(context.selectedWoundId),
-            longitudinalApi.listObservations(context.selectedWoundId),
-          ])
-          assessments = history.assessments
-          summary = stats
-          observations = notes.observations
+        if (!active) return
+        if (!context.selectedPatientId) {
+          setSnapshot({ key, data: { ...EMPTY, ...context }, error: '' })
+          return
         }
-        if (active) setSnapshot({ key, data: { ...context, assessments, summary, observations }, error: '' })
+        loader = createSnapshotLoader(
+          (etag: string | null) => longitudinalApi.review(context.selectedPatientId, context.selectedWoundId, etag),
+          (review: { scans: Record<string, unknown>[]; pending: number; failed: number; assessments: ApiAssessment[]; summary: WoundSummaryResponse | null; observations: ObservationRecord[] }) => {
+            if (active) setSnapshot({ key, data: { ...context, assessments: review.assessments, summary: review.summary, observations: review.observations, reviewHistory: review }, error: '' })
+          },
+          (err: Error | null) => {
+            if (!active) return
+            if (err) handleAuthError(err, 'Could not refresh wound records.')
+            setSnapshot(previous => ({ key, data: previous?.key === key ? (err ? retainClinicalData(previous.data, err) || EMPTY : previous.data) : EMPTY,
+              error: err ? `${err.message} Last loaded data may be out of date; use Retry.` : '' }))
+          },
+        )
+        reviewLoader.current = loader
+        await loader.check()
+        if (active) interval = setInterval(() => { if (!document.hidden) void loader?.check() }, 15000)
       } catch (err) {
         if (!active) return
         handleAuthError(err, 'Could not load wound records.')
-        setSnapshot({ key, data: EMPTY, error: (err as Error).message || 'Could not load wound records.' })
+        setSnapshot(previous => ({ key, data: previous?.key === key ? retainClinicalData(previous.data, err) || EMPTY : EMPTY, error: (err as Error).message || 'Could not load wound records.' }))
       }
     }
     load()
-    return () => { active = false }
-  }, [key, query, samplePreview, handleAuthError])
+    return () => { active = false; clearInterval(interval); loader?.dispose(); reviewLoader.current = null }
+  }, [key, query, handleAuthError, refreshTick])
 
   const refresh = useCallback(() => setRefreshTick(t => t + 1), [])
+  const refreshResults = useCallback(() => { void reviewLoader.current?.refresh() }, [])
   const selectPatient = (patient: string) => router.replace('/longitudinal?' + new URLSearchParams({ patient }))
   const selectWound = (wound: string) => router.replace('/longitudinal?' + new URLSearchParams({ patient: data.selectedPatientId, wound: wound || 'unassigned' }))
   const createWound = async (label: string, anatomicalLocation: string) => {
@@ -236,9 +217,9 @@ export default function useLongitudinal(samplePreview: boolean) {
     await longitudinalApi.createObservation(data.selectedWoundId, { observationText, scanId })
     refresh()
   }
-  return { ...data, scanAId, scanBId, setScanAId, setScanBId, selectPatient, selectWound,
-    loading: !samplePreview && !current, loadError: current?.error || '',
-    comparison: null as CompareResponse | null, refresh, refreshTick,
+  return { ...data, selectPatient, selectWound,
+    loading: !current, loadError: current?.error || '',
+    refresh, refreshResults, refreshTick,
     createWound, linkScan, addObservation, handleAuthError,
     preferredScanId: params.get('scan') || '',
   }

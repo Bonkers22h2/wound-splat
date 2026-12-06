@@ -5,6 +5,10 @@ import Image from 'next/image'
 import Navbar from '../components/Navbar'
 import { Icon } from '../components/Icons'
 import { patientApi, scanApi } from '@/lib/api'
+import { CLINIC_NAME } from '@/lib/clinic'
+import { createSnapshotLoader } from '@/lib/reviewSnapshot.mjs'
+import { retainClinicalData } from '@/lib/sessionGuard.mjs'
+import { LoadError, ScanFailure } from '../components/LoadError'
 import { loadPortalPatient, patientHrefForCode } from '@/lib/patientNavigation.mjs'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { standaloneHref } from '@/lib/scanNavigation.mjs'
@@ -39,6 +43,9 @@ function PatientPortal({ requestedPatient }) {
   const [patientCode, setPatientCode] = useState('')
   const [patientName, setPatientName] = useState('')
   const [scans, setScans] = useState([])
+  const [historyError, setHistoryError] = useState('')
+  const [openRetry, setOpenRetry] = useState(0)
+  const historyLoader = useRef(null)
   const [uploading, setUploading] = useState(false)
   const [message, setMessage] = useState('')
   const [messageIsError, setMessageIsError] = useState(false)
@@ -69,7 +76,7 @@ function PatientPortal({ requestedPatient }) {
     }
     load()
     return () => { active = false }
-  }, [requestedPatient])
+  }, [requestedPatient, openRetry])
 
   const handleLogin = async (event) => {
     if (event) event.preventDefault()
@@ -81,9 +88,7 @@ function PatientPortal({ requestedPatient }) {
     }
   }
 
-  const loadScans = async (pid) => {
-    try { setScans(await scanApi.listForPatient(pid)) } catch {}
-  }
+  const loadScans = () => historyLoader.current?.refresh()
 
   const handleFileChange = (event) => {
     setSelectedFile(event.target.files[0] || null)
@@ -105,14 +110,14 @@ function PatientPortal({ requestedPatient }) {
         setSelectedFile(null)
         setReferenceObject('')
         if (fileRef.current) fileRef.current.value = ''
-        loadScans(patientId)
+        loadScans()
       } else {
         setMessageIsError(true)
         setMessage(data.detail || 'Upload failed. Please try again.')
       }
-    } catch {
+    } catch (err) {
       setMessageIsError(true)
-      setMessage('Upload failed. Please try again.')
+      setMessage(err.message || 'Upload failed. Please try again.')
     } finally {
       setUploading(false)
     }
@@ -120,12 +125,22 @@ function PatientPortal({ requestedPatient }) {
 
   useEffect(() => {
     if (step !== 'portal' || !patientId) return
-    const interval = setInterval(() => loadScans(patientId), 10000)
-    return () => clearInterval(interval)
+    const loader = createSnapshotLoader(
+      async () => ({ data: await scanApi.listForPatient(patientId), etag: null }),
+      setScans,
+      err => {
+        setHistoryError(err?.message || '')
+        if (err) setScans(current => retainClinicalData(current, err) || [])
+      },
+    )
+    historyLoader.current = loader
+    const interval = setInterval(() => { if (!document.hidden) void loader.check() }, 10000)
+    return () => { clearInterval(interval); loader.dispose(); historyLoader.current = null }
   }, [step, patientId])
 
   if (step === 'loading' || step === 'error') return <><Navbar /><main className="page"><div className="page-container">
     <p role={step === 'error' ? 'alert' : 'status'}>{step === 'loading' ? 'Loading patient…' : message}</p>
+    {step === 'error' && <button className="btn btn-secondary" onClick={() => { setStep('loading'); setOpenRetry(value => value + 1) }}>Retry</button>}
     <Link className="btn btn-secondary" href="/patient">Choose another patient</Link>
     <Link className="btn btn-secondary" href="/admin?tab=patients">Back to patient records</Link>
   </div></main></>
@@ -174,7 +189,7 @@ function PatientPortal({ requestedPatient }) {
 
           <div className="auth-footer-links">
             <p className="helper">
-              Need your code? Ask your care team at Metro Care Clinic.
+              Need your code? Ask your care team at {CLINIC_NAME}.
             </p>
             <p className="helper">
               Clinician?{' '}
@@ -229,6 +244,7 @@ function PatientPortal({ requestedPatient }) {
             <div style={{ display: 'flex', gap: 8 }}><Link className="btn btn-secondary" href={`/longitudinal?patient=${encodeURIComponent(patientId)}`}>Longitudinal review</Link><Link className="btn btn-secondary" href="/patient">Change patient</Link><button className="btn btn-primary" onClick={() => setTab('upload')}>Upload new scan</button></div>
           </div>
 
+          <LoadError error={historyError} stale={scans.length > 0} onRetry={loadScans} />
           <div className="tabs" role="tablist" aria-label="Patient portal sections" style={{ marginBottom: '18px' }}>
             {[
               ['overview', 'grid', 'Overview'],
@@ -383,7 +399,7 @@ function ScanTable({ scans, returnTo }) {
           {scans.map(scan => (
             <tr key={scan.id}>
               <td><strong>{scan.video_filename}</strong></td>
-              <td><span className={`status status-${scan.status}`}>{scan.status}</span></td>
+              <td><span className={`status status-${scan.status}`}>{scan.status}</span><ScanFailure scan={scan} /></td>
               <td className="muted">{new Date(scan.created_at).toLocaleString()}</td>
               <td>
                 {scan.status === 'rendered' ? (
