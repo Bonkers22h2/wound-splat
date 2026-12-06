@@ -92,10 +92,8 @@ def upgrade() -> None:
     sa.Column('reference_object', sa.String(), nullable=True),
     sa.Column('scale_cm_per_unit', sa.Float(), nullable=True),
     sa.ForeignKeyConstraint(['patient_id'], ['patients.id'], ),
-    sa.ForeignKeyConstraint(['wound_id'], ['wounds.id'], ),
     sa.PrimaryKeyConstraint('id')
     )
-    op.create_index(op.f('ix_scans_wound_id'), 'scans', ['wound_id'], unique=False)
     op.create_table('demo_measurements',
     sa.Column('scan_id', sa.String(), nullable=False),
     sa.Column('surface_area_cm2', sa.Float(), nullable=False),
@@ -167,7 +165,6 @@ def downgrade() -> None:
     op.drop_index(op.f('ix_doctor_observations_doctor_id'), table_name='doctor_observations')
     op.drop_table('doctor_observations')
     op.drop_table('demo_measurements')
-    op.drop_index(op.f('ix_scans_wound_id'), table_name='scans')
     op.drop_table('scans')
     op.drop_index(op.f('ix_wounds_patient_id'), table_name='wounds')
     op.drop_table('wounds')
