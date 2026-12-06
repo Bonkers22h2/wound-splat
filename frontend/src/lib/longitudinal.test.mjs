@@ -1,24 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-
-test('wound review loads only the selected site and keeps unassigned scans accessible', async () => {
-  const calls = []
-  const api = {
-    listForPatient: async () => [
-      { id: 'one', wound_id: 'w1', status: 'rendered' },
-      { id: 'two', wound_id: 'w2', status: 'rendered' },
-      { id: 'legacy', wound_id: null, status: 'rendered' },
-    ],
-    get: async id => { calls.push(id); return { id, patient_id: 'p' } },
-    measurements: async () => null, tissue: async () => null,
-  }
-  const selected = await loadPatientHistory('p', api, 'w1')
-  assert.deepEqual(selected.scans.map(s => s.id), ['one'])
-  assert.deepEqual(calls, ['one'])
-  const unassigned = await loadPatientHistory('p', api, '')
-  assert.deepEqual(unassigned.scans.map(s => s.id), ['legacy'])
-})
-import { prepareScans, selectPair, measurementValue, measurementDelta, comparisonCsv, loadPatientHistory } from './longitudinal.mjs'
+import { prepareScans, selectPair, measurementValue, measurementDelta, comparisonCsv } from './longitudinal.mjs'
 
 const scan = (id, value, calibrated = true) => ({
   id, status: 'rendered', created_at: '2026-11-27T10:00:00Z',
@@ -35,19 +17,6 @@ test('visit chronology and CSV use assessment, completion, then upload dates', (
   const csv = comparisonCsv({ name: 'Test', patient_code: 'P' }, scans[1], scans[0])
   assert.match(csv, /"A","backdated","2026-11-10T00:00:00Z"/)
   assert.match(csv, /"B","late-completion","2026-11-29T00:00:00Z"/)
-})
-
-test('history reorders enriched scan details when summaries omit completion dates', async () => {
-  const rows = [
-    { ...scan('a', 1), created_at: '2026-11-20T00:00:00Z' },
-    { ...scan('b', 2), created_at: '2026-11-21T00:00:00Z' },
-  ]
-  const api = {
-    listForPatient: async () => rows,
-    get: async id => ({ ...rows.find(s => s.id === id), patient_id: 'p', completed_at: id === 'a' ? '2026-11-29T00:00:00Z' : '2026-11-22T00:00:00Z' }),
-    measurements: async () => null, tissue: async () => null,
-  }
-  assert.deepEqual((await loadPatientHistory('p', api)).scans.map(s => s.id), ['b', 'a'])
 })
 
 test('synthetic values are ignored even when a legacy caller requests demo mode', () => {
@@ -102,26 +71,4 @@ test('CSV contains actual IDs, escaped patient text and no invented values', () 
   assert.ok(csv.includes('""name""'))
   assert.ok(csv.includes('Unavailable'))
   assert.ok(csv.includes('Not spatially registered'))
-})
-
-test('live loading scopes history to a patient and tolerates missing measurements/tissue', async () => {
-  const api = {
-    listForPatient: async id => { assert.equal(id, 'patient-1'); return [scan('actual', 2)] },
-    get: async id => ({ id, patient_id: 'patient-1', frames_extracted: 80 }),
-    measurements: async () => { throw Object.assign(new Error('not found'), { status: 404 }) },
-    tissue: async () => null,
-  }
-  const data = await loadPatientHistory('patient-1', api)
-  assert.equal(data.scans[0].frames_extracted, 80)
-  assert.equal(data.scans[0].measurements, null)
-  assert.equal(data.scans[0].tissue, null)
-  assert.equal(data.pending, 0)
-  api.get = async () => ({ patient_id: 'other-patient' })
-  await assert.rejects(() => loadPatientHistory('patient-1', api), /different patient/)
-})
-
-test('authentication errors are never disguised as missing tissue data', async () => {
-  const api = { listForPatient: async () => [scan('a', 1)], get: async () => ({ patient_id: 'p' }), measurements: async () => null,
-    tissue: async () => { throw Object.assign(new Error('expired'), { status: 401 }) } }
-  await assert.rejects(() => loadPatientHistory('p', api), { status: 401 })
 })

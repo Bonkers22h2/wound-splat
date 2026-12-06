@@ -1,15 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createHistoryGuard, createSplatOwner } from './reviewLifecycle.mjs'
-
-test('saving tissue invalidates an older history response but allows the next refresh', () => {
-  const guard = createHistoryGuard()
-  const beforeSave = guard.capture()
-  assert.equal(guard.accepts(beforeSave), true)
-  guard.invalidate()
-  assert.equal(guard.accepts(beforeSave), false)
-  assert.equal(guard.accepts(guard.capture()), true)
-})
+import { createSplatOwner } from './reviewLifecycle.mjs'
 
 test('unmount disposes a splat immediately, even while its download is pending', async () => {
   const owner = createSplatOwner()

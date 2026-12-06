@@ -119,7 +119,7 @@ describe('validateSignupForm', () => {
 describe('sanitizeNextPath', () => {
   it('allows safe relative paths and rejects external or protocol-relative paths', () => {
     assert.equal(sanitizeNextPath('/admin'), '/admin')
-    assert.equal(sanitizeNextPath('/viewer/demo-scan-001'), '/viewer/demo-scan-001')
+    assert.equal(sanitizeNextPath('/viewer/scan-001'), '/viewer/scan-001')
     assert.equal(sanitizeNextPath('//evil.com'), '/dashboard')
     assert.equal(sanitizeNextPath('https://evil.com'), '/dashboard')
     assert.equal(sanitizeNextPath(null), '/dashboard')
