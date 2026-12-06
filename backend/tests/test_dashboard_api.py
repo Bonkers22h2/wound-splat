@@ -144,3 +144,18 @@ def test_creating_a_patient_normalizes_whitespace_and_rejects_duplicates(client)
         dup = api.post("/patients", json={"name": "Another Name", "patient_code": code})
         assert dup.status_code == 400
         assert dup.json()["detail"] == "Patient code already exists"
+
+
+def test_patient_scans_are_latest_upload_first_with_safe_failure_help(client):
+    api, session = client
+    _seed(session)
+    scans = api.get('/scans/patient/pat-1').json()
+    assert [s['id'] for s in scans] == ['s2', 's1']
+    failed = session.get(Scan, 's5')
+    failed.current_step = 2
+    failed.error_message = 'COLMAP failed: private C:/patients/name/input.mp4'
+    session.commit()
+    detail = api.get('/scans/s5').json()
+    assert 'camera' in detail.get('failure_message', '').lower()
+    assert 'private' not in str(detail) and 'C:/patients' not in str(detail)
+    assert api.get('/scans/s1').json().get('failure_message') is None

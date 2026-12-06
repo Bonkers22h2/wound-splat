@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { returnDestination, standaloneHref } from '@/lib/scanNavigation.mjs'
 import { scanUrls } from '@/lib/api'
 import { COLORS } from '@/lib/theme'
+import { LoadError } from '../../components/LoadError'
 
 function MeasurementsList({ measurements }) {
   const calibrated = measurements.scale_calibrated
@@ -88,6 +89,9 @@ export default function ViewerSidebar({
   scanId,
   returnTo,
   measurements,
+  measurementError,
+  measurementsLoading,
+  onRetryMeasurements,
   splatView,
   splatLoading,
   onToggleSplat,
@@ -108,6 +112,8 @@ export default function ViewerSidebar({
         Scan ID: <span className="mono-code">{scanId?.slice(0, 8)}…</span>
       </p>
 
+      {measurementsLoading && <p role="status" className="helper">Loading measurements…</p>}
+      <LoadError error={measurementError} stale={Boolean(measurements)} onRetry={onRetryMeasurements} />
       {measurements && (
         <>
           <MeasurementsList measurements={measurements} />

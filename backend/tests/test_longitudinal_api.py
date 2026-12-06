@@ -33,6 +33,68 @@ DOCTOR_EMAIL = "dr.santos@metrocare.ph"
 DOCTOR_PASSWORD = "LongitudinalPass123!"
 
 
+def test_review_snapshot_is_atomic_conditional_and_excludes_other_wounds(env):
+    client, session = env
+    _login(client)
+    _seed_patient_and_wound(session)
+    url = '/longitudinal/patients/pat-1/review?wound_id=wound-1'
+    response = client.get(url)
+    assert response.status_code == 200
+    body = response.json()
+    assert [s['id'] for s in body['scans']] == ['scan-1', 'scan-2', 'scan-3']
+    assert body['pending'] == 0 and body['failed'] == 1
+    assert body['scans'][0]['measurements']['volume_cm3'] == 6.48
+    assert body['summary']['metrics']['volume_cm3']['initial']['value'] == 6.48
+    assert body['scans'][2]['measurements'] is None
+    assert body['scans'][2]['scale_calibrated'] is False
+    assert 'demo_preview' not in str(body)
+    assert '/secret' not in str(body)
+    etag = response.headers['etag']
+    assert client.get(url, headers={'If-None-Match': etag}).status_code == 304
+    session.query(Measurement).filter_by(scan_id='scan-1').one().volume_cm3 = 3.25
+    session.commit()
+    updated = client.get(url, headers={'If-None-Match': etag})
+    assert updated.status_code == 200 and updated.headers['etag'] != etag
+    assert updated.json()['summary']['metrics']['volume_cm3']['initial']['value'] == 3.25
+    assert updated.json()['scans'][0]['measurements']['volume_cm3'] == 3.25
+
+
+def test_review_snapshot_unassigned_and_authorization_before_etag(env):
+    client, session = env
+    _login(client)
+    _seed_patient_and_wound(session)
+    response = client.get('/longitudinal/patients/pat-1/review')
+    assert response.status_code == 200
+    assert [s['id'] for s in response.json()['scans']] == ['scan-legacy']
+    assert response.json()['summary'] is None
+    assert response.json()['scans'][0]['scale_calibrated'] is True
+    etag = response.headers['etag']
+    assert client.get('/longitudinal/patients/pat-1/review?wound_id=wound-2', headers={'If-None-Match': etag}).status_code == 404
+    session.query(PatientOwnership).filter_by(patient_id='pat-1').delete()
+    session.commit()
+    assert client.get('/longitudinal/patients/pat-1/review', headers={'If-None-Match': etag}).status_code == 404
+    client.post('/auth/logout')
+    assert client.get('/longitudinal/patients/pat-1/review', headers={'If-None-Match': etag}).status_code == 401
+
+
+def test_review_etag_changes_after_tissue_and_observation_saves(env):
+    client, session = env
+    _login(client)
+    _seed_patient_and_wound(session)
+    url = '/longitudinal/patients/pat-1/review?wound_id=wound-1'
+    first = client.get(url)
+    assert first.status_code == 200
+    session.query(TissueResult).filter_by(scan_id='scan-1').one().granulation_percent = 40
+    session.commit()
+    second = client.get(url, headers={'If-None-Match': first.headers['etag']})
+    assert second.status_code == 200
+    assert second.json()['scans'][0]['tissue']['percentages']['granulation'] == 40
+    assert client.post('/longitudinal/wounds/wound-1/observations', json={'observation_text': 'Review at next visit'}).status_code == 201
+    third = client.get(url, headers={'If-None-Match': second.headers['etag']})
+    assert third.status_code == 200
+    assert third.json()['observations'][0]['observation_text'] == 'Review at next visit'
+
+
 @pytest.fixture()
 def env():
     engine = create_engine(

@@ -180,6 +180,23 @@ export const dashboardApi = {
 }
 
 export const longitudinalApi = {
+  /** @param {string} patientId @param {string} [woundId] @param {string | null} [etag] */
+  review: async (patientId, woundId = '', etag = null) => {
+    let res
+    try {
+      res = await fetch(`${API_BASE}/longitudinal/patients/${encodeURIComponent(patientId)}/review?${new URLSearchParams({ wound_id: woundId })}`, {
+        credentials: 'include', cache: 'no-store',
+        headers: etag ? { 'If-None-Match': etag } : {},
+      })
+    } catch {
+      throw apiError('Could not refresh scan history. Check your connection and retry.')
+    }
+    if (res.status === 304) return { notModified: true }
+    const data = await res.json().catch(() => null)
+    if (!res.ok) throw apiError(extractErrorMessage(data, 'Could not load scan history.'), res.status)
+    if (!Array.isArray(data?.scans) || !Array.isArray(data?.assessments) || !Array.isArray(data?.observations)) throw apiError('Unexpected scan history response. Please retry.')
+    return { data, etag: res.headers.get('ETag') }
+  },
   /** @param {string} patientId */
   listPatientWounds: (patientId) =>
     requestJson(`/longitudinal/patients/${patientId}/wounds`),

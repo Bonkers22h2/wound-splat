@@ -50,20 +50,21 @@ test('history reorders enriched scan details when summaries omit completion date
   assert.deepEqual((await loadPatientHistory('p', api)).scans.map(s => s.id), ['b', 'a'])
 })
 
-test('demo values require explicit preview mode and never enter real exports', () => {
+test('synthetic values are ignored even when a legacy caller requests demo mode', () => {
   const a = scan('a', 901, false)
   const b = scan('b', 902, false)
   a.measurements.demo_preview = { synthetic: true, volume_cm3: 4 }
   b.measurements.demo_preview = { synthetic: true, volume_cm3: 3 }
   assert.equal(measurementValue(a, 'volume_cm3'), null)
-  assert.equal(measurementValue(a, 'volume_cm3', true), 4)
-  assert.deepEqual(measurementDelta(a, b, 'volume_cm3', true), { absolute: -1, percent: -25 })
-  assert.equal(measurementValue(scan('real', 9), 'volume_cm3', true), null)
+  assert.equal(measurementValue(a, 'volume_cm3', true), null)
+  assert.equal(measurementDelta(a, b, 'volume_cm3', true), null)
+  assert.equal(measurementValue(scan('real', 9), 'volume_cm3', true), 9)
   assert.equal(measurementValue({ measurements: { demo_preview: { volume_cm3: 5 } } }, 'volume_cm3', true), null)
   assert.equal(measurementValue(a, 'width_cm', true), null)
   const csv = comparisonCsv({ name: 'Test', patient_code: 'P' }, a, b)
   assert.match(csv, /"Cavity Volume","cm³","Unavailable","Unavailable"/)
   assert.equal(a.measurements.scale_calibrated, false)
+  assert.equal(measurementValue({ measurements: { synthetic: true, scale_calibrated: true, volume_cm3: 99 } }, 'volume_cm3'), null)
 })
 
 test('only completed scans enter the chronological review history', () => {

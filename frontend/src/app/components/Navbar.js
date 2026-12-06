@@ -4,6 +4,7 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname, useRouter } from 'next/navigation'
 import { Icon } from './Icons'
+import { CLINIC_NAME } from '@/lib/clinic'
 import {
   getServerSessionSnapshot,
   getSessionSnapshot,
@@ -54,7 +55,7 @@ export default function Navbar() {
         </Link>
 
         <div className="nav-links">
-          <span className="nav-clinic">Metro Care Clinic</span>
+          <span className="nav-clinic">{CLINIC_NAME}</span>
           {NAV_ITEMS.map(item => (
             <Link
               key={item.href}

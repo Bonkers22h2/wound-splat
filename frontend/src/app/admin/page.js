@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Navbar from '../components/Navbar'
+import { ScanFailure } from '../components/LoadError'
 import { Icon } from '../components/Icons'
 import { extractErrorMessage, patientApi, scanApi } from '@/lib/api'
 import {
@@ -220,7 +221,7 @@ export default function AdminPage() {
                               )}
                             </td>
                             <td>{scan.video_filename}</td>
-                            <td><span className={`status status-${scan.status}`}>{scan.status}</span></td>
+                            <td><span className={`status status-${scan.status}`}>{scan.status}</span><ScanFailure scan={scan} /></td>
                             <td style={{ minWidth: '180px' }}>
                               {scan.status === 'processing' ? (
                                 <>

@@ -6,6 +6,7 @@ import Navbar from '../components/Navbar'
 import { Icon } from '../components/Icons'
 import { standaloneHref } from '@/lib/scanNavigation.mjs'
 import { dashboardApi } from '@/lib/api'
+import { CLINIC_NAME } from '@/lib/clinic'
 import {
   clearSession,
   getServerSessionSnapshot,
@@ -95,7 +96,7 @@ export default function DashboardPage() {
               </h1>
               <p className="page-subtitle">
                 {session
-                  ? `${session.clinic || 'Metro Care Clinic'} · Patient summary and wound reconstruction activity.`
+                  ? `${CLINIC_NAME} · Patient summary and wound reconstruction activity.`
                   : 'Real-time summary of registered patients, wound scans, and reconstruction status.'}
               </p>
             </div>

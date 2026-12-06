@@ -70,7 +70,25 @@ def _scan_summary(scan: Scan) -> dict:
         "current_step_name": scan.current_step_name,
         "progress_percent": scan.progress_percent,
         "registration_rate": scan.registration_rate,
+        "failure_message": _failure_message(scan),
     }
+
+
+def _failure_message(scan: Scan) -> str | None:
+    """Safe guidance for owners; raw subprocess output stays on the server."""
+    if scan.status != ScanStatus.FAILED:
+        return None
+    if scan.error_message == 'Processing interrupted by server restart':
+        return 'Processing was interrupted by a server restart. Ask your clinician to resubmit the video.'
+    return {
+        1: 'Video frames could not be read. Check that the video plays, then upload a supported video.',
+        2: 'Camera reconstruction failed. Try a steady, well-lit recording with overlapping views.',
+        3: '3D training failed. Ask the operator to check GPU memory and processing logs before resubmitting.',
+        4: 'Preview rendering failed. Ask the operator to check the processing logs.',
+        5: 'The wound region could not be isolated. Check capture quality and contact the operator.',
+        6: 'Wound measurement failed. Ask the operator to review calibration and processing logs.',
+        7: 'Report generation failed. Ask the operator to check report output and processing logs.',
+    }.get(scan.current_step, 'Scan processing failed. Ask the operator to check the processing logs before resubmitting.')
 
 
 def _scan_detail(scan: Scan) -> dict:
@@ -237,7 +255,9 @@ def get_mesh(scan_id: str, scan: Scan = Depends(require_scan)):
 @router.get("/patient/{patient_id}")
 def get_patient_scans(patient_id: str, db: Session = Depends(get_db), patient: Patient = Depends(require_patient)):
     # list all scans for a patient
-    scans = db.query(Scan).filter(Scan.patient_id == patient_id).all()
+    scans = db.query(Scan).filter(Scan.patient_id == patient_id).order_by(
+        Scan.created_at.desc(), Scan.id.desc()
+    ).all()
     return [_scan_summary(scan) for scan in scans]
 
 
