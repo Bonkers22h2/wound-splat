@@ -6,9 +6,19 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
+from pathlib import Path
 
 from app.database import Base, get_db
-from app.models.db import Doctor, Patient, PatientOwnership, Scan, ScanStatus, TissueResult
+from app.models.db import (
+    Doctor,
+    Patient,
+    PatientOwnership,
+    Scan,
+    ScanStatus,
+    TissueAnalysisRun,
+    TissueResult,
+    TissueRunStatus,
+)
 from app.routes.auth import get_current_doctor
 from app.routes import tissue
 from app.services.tissue_service import TissueError
@@ -90,6 +100,35 @@ def test_analysing_a_scan_that_has_not_finished_returns_409(client):
                         json={"left": 10, "top": 20, "right": 110, "bottom": 220})
 
     assert response.status_code == 409
+
+def test_analysing_a_scan_already_running_tissue_analysis_returns_409(
+    client, monkeypatch
+):
+    api, session = client
+    session.add(
+        TissueAnalysisRun(
+            scan_id="scan-done",
+            run_id="already-running",
+            status=TissueRunStatus.RUNNING,
+        )
+    )
+    session.commit()
+
+    calls = []
+
+    def should_not_run(*args, **kwargs):
+        calls.append((args, kwargs))
+        return dict(ANALYSED)
+
+    monkeypatch.setattr(tissue, "analyse", should_not_run)
+
+    response = api.post(
+        "/scans/scan-done/tissue",
+        json={"left": 10, "top": 20, "right": 110, "bottom": 220},
+    )
+
+    assert response.status_code == 409
+    assert calls == []
 
 
 def test_a_backwards_box_is_rejected_as_a_client_error_not_a_server_error(client):
@@ -205,3 +244,66 @@ def test_a_failing_report_rebuild_does_not_lose_the_tissue_result(client, monkey
 
     assert response.status_code == 200
     assert session.query(TissueResult).one().granulation_percent == 70.0
+
+def test_reanalysis_uses_a_new_output_folder_each_time(
+    client, monkeypatch, tmp_path
+):
+    api, session = client
+    output_root = tmp_path / "outputs"
+    captured_outdirs = []
+
+    def record_outdir(frames_dir, box, outdir):
+        captured_outdirs.append(outdir)
+        return dict(ANALYSED)
+
+    monkeypatch.setattr(tissue, "OUTPUT_DIR", output_root)
+    monkeypatch.setattr(tissue, "analyse", record_outdir)
+
+    body = {"left": 10, "top": 20, "right": 110, "bottom": 220}
+
+    first = api.post("/scans/scan-done/tissue", json=body)
+    second = api.post("/scans/scan-done/tissue", json=body)
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert len(captured_outdirs) == 2
+    assert captured_outdirs[0] != captured_outdirs[1]
+
+    current_run = session.query(TissueAnalysisRun).one()
+    assert Path(captured_outdirs[1]).name == current_run.run_id
+    assert Path(captured_outdirs[1]).parent == (
+        output_root / "scan_scan-done" / "tissue"
+    )
+
+def test_failed_reanalysis_keeps_the_previous_result_and_overlay(
+    client, monkeypatch
+):
+    api, session = client
+    body = {"left": 10, "top": 20, "right": 110, "bottom": 220}
+
+    first = api.post("/scans/scan-done/tissue", json=body)
+    assert first.status_code == 200
+
+    previous = session.query(TissueResult).one()
+    previous_box_right = previous.box_right
+    previous_overlay = previous.overlay_path
+
+    def boom(*args, **kwargs):
+        raise TissueError("checkpoint missing")
+
+    monkeypatch.setattr(tissue, "analyse", boom)
+
+    second = api.post(
+        "/scans/scan-done/tissue",
+        json={**body, "right": 120},
+    )
+
+    assert second.status_code == 500
+
+    stored = session.query(TissueResult).one()
+    run = session.query(TissueAnalysisRun).one()
+
+    assert stored.box_right == previous_box_right
+    assert stored.overlay_path == previous_overlay
+    assert run.status == TissueRunStatus.FAILED
+    assert run.error_message == "checkpoint missing"
