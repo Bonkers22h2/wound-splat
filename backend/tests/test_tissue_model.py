@@ -2,8 +2,13 @@ from sqlalchemy import create_engine, inspect
 from sqlalchemy.orm import sessionmaker
 
 from app.database import Base
-from app.models.db import Patient, Scan, TissueResult
-
+from app.models.db import (
+    Patient,
+    Scan,
+    TissueAnalysisRun,
+    TissueRunStatus,
+    TissueResult,
+)
 
 def _session():
     engine = create_engine("sqlite://")
@@ -69,3 +74,27 @@ def test_a_no_wound_result_can_be_stored_with_no_percentages():
     stored = session.query(TissueResult).one()
     assert stored.no_wound_detected is True
     assert stored.granulation_percent is None
+
+def test_tissue_analysis_run_tracks_one_scan_and_its_status():
+    session, engine = _session()
+    patient = Patient(name="Test", patient_code="T-3")
+    scan = Scan(patient=patient, video_filename="v.mp4", video_path="/v.mp4")
+    session.add_all([patient, scan])
+    session.commit()
+
+    run = TissueAnalysisRun(
+        scan_id=scan.id,
+        status=TissueRunStatus.RUNNING,
+    )
+    session.add(run)
+    session.commit()
+
+    stored = session.query(TissueAnalysisRun).one()
+
+    assert "tissue_analysis_runs" in inspect(engine).get_table_names()
+    assert stored.scan_id == scan.id
+    assert stored.status == TissueRunStatus.RUNNING
+    assert stored.run_id
+    assert stored.started_at is not None
+    assert stored.finished_at is None
+    assert stored.error_message is None

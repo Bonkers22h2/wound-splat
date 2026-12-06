@@ -78,6 +78,11 @@ class Scan(Base):
     measurements = relationship("Measurement", back_populates="scan", uselist=False)
     demo_measurement = relationship("DemoMeasurement", uselist=False)
     tissue_result = relationship("TissueResult", back_populates="scan", uselist=False)
+    tissue_analysis_run = relationship(
+    "TissueAnalysisRun",
+    back_populates="scan",
+    uselist=False,
+)
     observations = relationship("DoctorObservation", back_populates="scan")
 
 class PatientOwnership(Base):
@@ -150,6 +155,42 @@ class TissueResult(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     scan = relationship("Scan", back_populates="tissue_result")
+    
+class TissueRunStatus(str, enum.Enum):
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
+class TissueAnalysisRun(Base):
+    """Durable coordination record for one scan's tissue analysis."""
+
+    __tablename__ = "tissue_analysis_runs"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    scan_id = Column(
+        String,
+        ForeignKey("scans.id"),
+        nullable=False,
+        unique=True,
+        index=True,
+    )
+    run_id = Column(
+        String,
+        nullable=False,
+        unique=True,
+        default=lambda: str(uuid.uuid4()),
+    )
+    status = Column(
+        Enum(TissueRunStatus),
+        nullable=False,
+        default=TissueRunStatus.RUNNING,
+    )
+    started_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    finished_at = Column(DateTime, nullable=True)
+    error_message = Column(Text, nullable=True)
+
+    scan = relationship("Scan", back_populates="tissue_analysis_run")
 
 class Doctor(Base):
     __tablename__ = "doctors"
