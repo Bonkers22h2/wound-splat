@@ -1,13 +1,3 @@
-// A save wins over any history request that started before that save.
-export function createHistoryGuard() {
-  let revision = 0
-  return {
-    capture: () => revision,
-    invalidate: () => { revision += 1 },
-    accepts: captured => captured === revision,
-  }
-}
-
 // Own the splat before loading starts: dispose() aborts the library's downloads.
 export function createSplatOwner(onError = error => console.warn('Splat cleanup failed:', error)) {
   let current = null
