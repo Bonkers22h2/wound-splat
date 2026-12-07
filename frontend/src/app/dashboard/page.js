@@ -188,7 +188,7 @@ export default function DashboardPage() {
                     <h2 className="card-title">Recent assessments</h2>
                     <span className="card-subtitle">Latest wound video submissions and processing status</span>
                   </div>
-                  <Link href="/admin" className="dashboard-card-link">View full queue</Link>
+                  {/* <Link href="/admin" className="dashboard-card-link">View full queue</Link> */}
                 </div>
                 {assessments.length === 0 ? (
                   <div className="empty">
@@ -252,7 +252,7 @@ export default function DashboardPage() {
                     <h2 className="card-title">Patient summary</h2>
                     <span className="card-subtitle">Recently active patient records</span>
                   </div>
-                  <Link href="/admin" className="dashboard-card-link">Manage patients</Link>
+                  {/* <Link href="/admin" className="dashboard-card-link">Manage patients</Link> */}
                 </div>
                 {patients.length === 0 ? (
                   <div className="empty">
@@ -365,7 +365,7 @@ export default function DashboardPage() {
                   </div>
                 </div>
               </section>
-
+{/* 
               <section className="card">
                 <div className="card-header">
                   <h2 className="card-title">Latest ready scan</h2>
@@ -400,7 +400,7 @@ export default function DashboardPage() {
                     </p>
                   )}
                 </div>
-              </section>
+              </section> */}
 
               <section className="card">
                 <div className="card-header">
