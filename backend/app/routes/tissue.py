@@ -96,6 +96,7 @@ def analyse_tissue(scan_id: str, box: BoxRequest, db: Session = Depends(get_db),
         raise HTTPException(status_code=500, detail=str(exc)) from None
 
     percentages = result.get("percentages") or {}
+    model = result.get("model") or {}
     stored = db.query(TissueResult).filter(TissueResult.scan_id == scan_id).first()
     if stored is None:
         stored = TissueResult(scan_id=scan_id)
@@ -110,6 +111,9 @@ def analyse_tissue(scan_id: str, box: BoxRequest, db: Session = Depends(get_db),
     stored.granulation_percent = percentages.get("granulation")
     stored.callus_percent = percentages.get("callus")
     stored.overlay_path = result.get("overlay")
+    stored.model_checkpoint_filename = model.get("checkpoint_filename")
+    stored.model_checkpoint_sha256 = model.get("checkpoint_sha256")
+    stored.model_contract_version = model.get("contract_version")
     complete_run(db, run)
     db.refresh(stored)
 

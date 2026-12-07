@@ -150,7 +150,7 @@ function PatientPortal({ requestedPatient }) {
       <section className="auth-panel">
         <div className="auth-form-wrap">
           <div className="auth-topbar">
-            <Link href="/" className="auth-back-link">
+            <Link href="/dashboard" className="auth-back-link">
               <Icon name="arrowLeft" size={15} />
               <span>Back to home</span>
             </Link>
