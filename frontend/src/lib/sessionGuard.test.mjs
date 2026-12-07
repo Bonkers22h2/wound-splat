@@ -1,6 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { watchSession, notifySessionChange, retainClinicalData } from './sessionGuard.mjs'
+import {
+  watchSession,
+  notifySessionChange,
+  retainClinicalData,
+  shouldRedirectAuthenticatedLogin,
+} from './sessionGuard.mjs'
 
 function environment() {
   const browser = new EventTarget()
@@ -86,4 +91,11 @@ test('authorization failures discard previously displayed clinical results, tran
   const data = { scans: ['private'] }
   for (const status of [401, 403, 404]) assert.equal(retainClinicalData(data, { status }), null)
   assert.equal(retainClinicalData(data, { status: 500 }), data)
+})
+
+test('only an authenticated user who did not just log out is redirected from login', () => {
+  assert.equal(shouldRedirectAuthenticatedLogin('ready', false), true)
+  assert.equal(shouldRedirectAuthenticatedLogin('ready', true), false)
+  assert.equal(shouldRedirectAuthenticatedLogin('checking', false), false)
+  assert.equal(shouldRedirectAuthenticatedLogin('signed-out', false), false)
 })
