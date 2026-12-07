@@ -152,6 +152,13 @@ class TissueResult(Base):
     no_wound_detected = Column(Boolean, default=False, nullable=False)
 
     overlay_path = Column(String, nullable=True)
+
+    # Audit information about the model that produced this result.
+    # Nullable so results created before traceability still work.
+    model_checkpoint_filename = Column(String, nullable=True)
+    model_checkpoint_sha256 = Column(String, nullable=True)
+    model_contract_version = Column(String, nullable=True)
+
     created_at = Column(DateTime, default=datetime.utcnow)
 
     scan = relationship("Scan", back_populates="tissue_result")

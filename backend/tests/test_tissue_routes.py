@@ -30,6 +30,11 @@ ANALYSED = {
     "percentages": {"fibrin": 10.0, "granulation": 70.0, "callus": 20.0},
     "no_wound_detected": False,
     "overlay": "/out/tissue_overlay.png",
+    "model": {
+        "checkpoint_filename": "tissue_custom_80_20.pt",
+        "checkpoint_sha256": "a" * 64,
+        "contract_version": "tissue-segmentation-v1",
+    },
 }
 
 
@@ -80,6 +85,35 @@ def test_analysing_a_scan_stores_and_returns_the_percentages(client):
     stored = session.query(TissueResult).one()
     assert stored.granulation_percent == 70.0
     assert stored.frame_filename == "0004.jpg"
+    assert stored.model_checkpoint_filename == "tissue_custom_80_20.pt"
+    assert stored.model_checkpoint_sha256 == "a" * 64
+    assert stored.model_contract_version == "tissue-segmentation-v1"
+
+def test_analysing_without_model_metadata_keeps_trace_fields_empty(
+    client, monkeypatch
+):
+    api, session = client
+    legacy_result = dict(ANALYSED)
+    legacy_result.pop("model")
+
+    monkeypatch.setattr(
+        tissue,
+        "analyse",
+        lambda *args, **kwargs: legacy_result,
+    )
+
+    response = api.post(
+        "/scans/scan-done/tissue",
+        json={"left": 10, "top": 20, "right": 110, "bottom": 220},
+    )
+
+    assert response.status_code == 200
+    assert "model" not in response.json()
+
+    stored = session.query(TissueResult).one()
+    assert stored.model_checkpoint_filename is None
+    assert stored.model_checkpoint_sha256 is None
+    assert stored.model_contract_version is None
 
 
 def test_analysing_an_unknown_scan_returns_404(client):
