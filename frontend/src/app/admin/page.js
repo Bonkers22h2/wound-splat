@@ -13,6 +13,32 @@ import {
   subscribeAuth,
 } from '@/lib/auth'
 
+const ITEMS_PER_PAGE = 5
+
+function PaginationControls({ label, page, pageCount, onPageChange }) {
+  return (
+    <nav className="dashboard-pagination" aria-label={`${label} pagination`}>
+      <button
+        type="button"
+        className="dashboard-pagination-button"
+        onClick={() => onPageChange(page - 1)}
+        disabled={page <= 1}
+      >
+        Previous
+      </button>
+      <span>Page {page} of {pageCount}</span>
+      <button
+        type="button"
+        className="dashboard-pagination-button"
+        onClick={() => onPageChange(page + 1)}
+        disabled={page >= pageCount}
+      >
+        Next
+      </button>
+    </nav>
+  )
+}
+
 export default function AdminPage() {
   const router = useRouter()
   const params = useSearchParams()
@@ -34,6 +60,8 @@ export default function AdminPage() {
   const setTab = value => router.push(`/admin?tab=${value}`, { scroll: false })
   const [query, setQuery] = useState('')
   const [selectedPatient, setSelectedPatient] = useState(null)
+  const [queuePage, setQueuePage] = useState(1)
+  const [patientPage, setPatientPage] = useState(1)
 
   const createPatient = async () => {
     if (!newPatient.name.trim() || !newPatient.patient_code.trim()) return
@@ -50,6 +78,7 @@ export default function AdminPage() {
       if (res.ok) {
         setMessage(`Patient ${body?.patient_code || newPatient.patient_code.trim()} created successfully.`)
         setNewPatient({ name: '', patient_code: '' })
+        setPatientPage(1)
         setRefreshTick(t => t + 1)
       } else {
         setMessageIsError(true)
@@ -105,6 +134,23 @@ export default function AdminPage() {
   const visibleQueue = selectedPatient
     ? queue.filter(scan => scan.patient_id === selectedPatient.id)
     : queue
+  const latestQueue = [...visibleQueue].sort((a, b) => {
+    const aCreated = Date.parse(a.created_at || '')
+    const bCreated = Date.parse(b.created_at || '')
+    return (Number.isNaN(bCreated) ? 0 : bCreated) - (Number.isNaN(aCreated) ? 0 : aCreated)
+  })
+  const queuePageCount = Math.max(1, Math.ceil(latestQueue.length / ITEMS_PER_PAGE))
+  const patientPageCount = Math.max(1, Math.ceil(filteredPatients.length / ITEMS_PER_PAGE))
+  const currentQueuePage = Math.min(queuePage, queuePageCount)
+  const currentPatientPage = Math.min(patientPage, patientPageCount)
+  const pagedQueue = latestQueue.slice(
+    (currentQueuePage - 1) * ITEMS_PER_PAGE,
+    currentQueuePage * ITEMS_PER_PAGE
+  )
+  const pagedPatients = filteredPatients.slice(
+    (currentPatientPage - 1) * ITEMS_PER_PAGE,
+    currentPatientPage * ITEMS_PER_PAGE
+  )
 
   return (
     <>
@@ -116,12 +162,6 @@ export default function AdminPage() {
               <div className="eyebrow">Clinical workspace</div>
               <h1 className="page-title">{session ? `Welcome, ${session.fullName}` : 'Clinical workspace'}</h1>
               <p className="page-subtitle">Monitor scans, manage patient records, and register new patients.</p>
-            </div>
-            <div className="dashboard-header-actions">
-              <Link href="/longitudinal" className="btn btn-primary">Open longitudinal review</Link>
-              <span className={`status ${loadError ? 'status-failed' : 'status-calibrated'}`}>
-                {loadError ? 'API unreachable' : 'System ready'}
-              </span>
             </div>
           </div>
 
@@ -170,22 +210,38 @@ export default function AdminPage() {
                       <button
                         type="button"
                         aria-label="Clear patient filter"
-                        onClick={() => setSelectedPatient(null)}
+                        onClick={() => {
+                          setSelectedPatient(null)
+                          setQueuePage(1)
+                        }}
                       >
                         <Icon name="close" size={12} />
                       </button>
                     </span>
                   )}
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setRefreshTick(t => t + 1)}
-                  style={{ minHeight: '36px', padding: '7px 12px' }}
-                >
-                  <Icon name="refresh" size={14} />
-                  Refresh
-                </button>
+                <div className="dashboard-header-actions">
+                  {latestQueue.length > 0 && (
+                    <PaginationControls
+                      label="Processing queue"
+                      page={currentQueuePage}
+                      pageCount={queuePageCount}
+                      onPageChange={setQueuePage}
+                    />
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      setQueuePage(1)
+                      setRefreshTick(t => t + 1)
+                    }}
+                    style={{ minHeight: '36px', padding: '7px 12px' }}
+                  >
+                    <Icon name="refresh" size={14} />
+                    Refresh
+                  </button>
+                </div>
               </div>
               {visibleQueue.length === 0 ? (
                 <div className="empty">
@@ -206,7 +262,7 @@ export default function AdminPage() {
                       <tr><th>Patient</th><th>Video</th><th>Status</th><th>Progress</th><th>Submitted</th><th></th></tr>
                     </thead>
                     <tbody>
-                      {visibleQueue.map(scan => {
+                      {pagedQueue.map(scan => {
                         const patient = patientMap.get(scan.patient_id)
                         return (
                           <tr key={scan.id}>
@@ -258,14 +314,27 @@ export default function AdminPage() {
             <div className="card">
               <div className="card-header">
                 <h2 className="card-title">Patient records</h2>
-                <input
-                  className="input"
-                  style={{ maxWidth: '260px', height: '38px' }}
-                  value={query}
-                  onChange={e => setQuery(e.target.value)}
-                  placeholder="Search name or code"
-                  aria-label="Search patients by name or code"
-                />
+                <div className="dashboard-header-actions">
+                  <input
+                    className="input"
+                    style={{ maxWidth: '260px', height: '38px' }}
+                    value={query}
+                    onChange={e => {
+                      setQuery(e.target.value)
+                      setPatientPage(1)
+                    }}
+                    placeholder="Search name or code"
+                    aria-label="Search patients by name or code"
+                  />
+                  {filteredPatients.length > 0 && (
+                    <PaginationControls
+                      label="Patient records"
+                      page={currentPatientPage}
+                      pageCount={patientPageCount}
+                      onPageChange={setPatientPage}
+                    />
+                  )}
+                </div>
               </div>
               {filteredPatients.length === 0 ? (
                 <div className="empty">
@@ -284,7 +353,7 @@ export default function AdminPage() {
                       <tr><th>Patient</th><th>Code</th><th>Registered</th><th>Status</th><th></th></tr>
                     </thead>
                     <tbody>
-                      {filteredPatients.map(p => (
+                      {pagedPatients.map(p => (
                         <tr key={p.id}>
                           <td>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -302,6 +371,7 @@ export default function AdminPage() {
                               style={{ minHeight: '34px', padding: '6px 10px', fontSize: '13px' }}
                               onClick={() => {
                                 setSelectedPatient(p)
+                                setQueuePage(1)
                                 setTab('queue')
                               }}
                             >
