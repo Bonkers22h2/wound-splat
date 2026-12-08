@@ -172,12 +172,14 @@ python -c "import diff_gaussian_rasterization, simple_knn; print('CUDA extension
 
 > **Fresh-clone prerequisite:** the rasterizer's `third_party/glm/` headers are excluded from Git but required by its build script. Restore the matching upstream headers before compiling, using the [upstream repository](https://github.com/graphdeco-inria/gaussian-splatting) and its submodule revisions. The excluded desktop `SIBR_viewers/` is optional; it is separate from these build dependencies.
 
-### 6. Initialize the database
+### 6. Initialize or upgrade the database
 ```powershell
 cd ..\..\..\backend
-python init_db.py
+python -m alembic upgrade head
 ```
-This creates the SQLite database (`woundsplat.db` by default).
+This creates a fresh SQLite database or applies pending schema migrations to
+an existing one (`woundsplat.db` by default). The Windows and pod launchers
+run this migration step before starting the backend.
 
 ### 7. Frontend setup
 ```powershell
@@ -224,6 +226,7 @@ rem Load the MSVC environment so the CUDA extensions can be imported at runtime:
 call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
 cd backend
 call venv\Scripts\activate.bat
+python -m alembic upgrade head
 uvicorn main:app --reload --port 8000
 ```
 

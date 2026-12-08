@@ -1,12 +1,14 @@
 'use client'
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { authApi } from '@/lib/api'
 import { acceptVerifiedSession } from '@/lib/auth'
-import { watchSession } from '@/lib/sessionGuard.mjs'
+import { shouldRedirectAuthenticatedLogin, watchSession } from '@/lib/sessionGuard.mjs'
 
 export default function ClinicalSessionBoundary({ children }) {
   const pathname = usePathname()
+  const router = useRouter()
+  const searchParams = useSearchParams()
   const isPublic = ['/', '/login', '/signup'].includes(pathname)
   const [state, setState] = useState({ phase: 'checking', doctor: null })
   const watcher = useRef(null)
@@ -22,6 +24,15 @@ export default function ClinicalSessionBoundary({ children }) {
       window.location.replace(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`)
     }
   }, [isPublic, state.phase])
+
+  useEffect(() => {
+    if (
+      pathname === '/login' &&
+      shouldRedirectAuthenticatedLogin(state.phase, searchParams.get('loggedOut') === '1')
+    ) {
+      router.replace('/dashboard')
+    }
+  }, [pathname, router, searchParams, state.phase])
 
   if (isPublic) return children
   return <>

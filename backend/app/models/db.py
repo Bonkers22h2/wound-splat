@@ -1,5 +1,5 @@
 from sqlalchemy import (
-    Boolean, Column, String, Float, DateTime, Enum, ForeignKey, Text, Integer
+    Boolean, Column, String, Float, Date, DateTime, Enum, ForeignKey, Text, Integer
 )
 from sqlalchemy.orm import relationship
 from app.database import Base
@@ -78,6 +78,11 @@ class Scan(Base):
     measurements = relationship("Measurement", back_populates="scan", uselist=False)
     demo_measurement = relationship("DemoMeasurement", uselist=False)
     tissue_result = relationship("TissueResult", back_populates="scan", uselist=False)
+    tissue_analysis_run = relationship(
+    "TissueAnalysisRun",
+    back_populates="scan",
+    uselist=False,
+)
     observations = relationship("DoctorObservation", back_populates="scan")
 
 class PatientOwnership(Base):
@@ -147,9 +152,52 @@ class TissueResult(Base):
     no_wound_detected = Column(Boolean, default=False, nullable=False)
 
     overlay_path = Column(String, nullable=True)
+
+    # Audit information about the model that produced this result.
+    # Nullable so results created before traceability still work.
+    model_checkpoint_filename = Column(String, nullable=True)
+    model_checkpoint_sha256 = Column(String, nullable=True)
+    model_contract_version = Column(String, nullable=True)
+
     created_at = Column(DateTime, default=datetime.utcnow)
 
     scan = relationship("Scan", back_populates="tissue_result")
+    
+class TissueRunStatus(str, enum.Enum):
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
+class TissueAnalysisRun(Base):
+    """Durable coordination record for one scan's tissue analysis."""
+
+    __tablename__ = "tissue_analysis_runs"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    scan_id = Column(
+        String,
+        ForeignKey("scans.id"),
+        nullable=False,
+        unique=True,
+        index=True,
+    )
+    run_id = Column(
+        String,
+        nullable=False,
+        unique=True,
+        default=lambda: str(uuid.uuid4()),
+    )
+    status = Column(
+        Enum(TissueRunStatus),
+        nullable=False,
+        default=TissueRunStatus.RUNNING,
+    )
+    started_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    finished_at = Column(DateTime, nullable=True)
+    error_message = Column(Text, nullable=True)
+
+    scan = relationship("Scan", back_populates="tissue_analysis_run")
 
 class Doctor(Base):
     __tablename__ = "doctors"
@@ -195,3 +243,32 @@ class DoctorObservation(Base):
     wound = relationship("Wound", back_populates="observations")
     scan = relationship("Scan", back_populates="observations")
     doctor = relationship("Doctor", back_populates="observations")
+
+
+class DoctorObservationDetails(Base):
+    """Optional observation scope metadata, kept separate for safe upgrades."""
+    __tablename__ = "doctor_observation_details"
+
+    observation_id = Column(
+        String, ForeignKey("doctor_observations.id"), primary_key=True
+    )
+    observation_type = Column(String, nullable=False)
+    start_date = Column(Date, nullable=True)
+    end_date = Column(Date, nullable=True)
+    scan_ids_json = Column(Text, nullable=False, default="[]")
+
+
+class DoctorObservationRevision(Base):
+    """Prior authored text retained whenever a clinician edits an observation."""
+    __tablename__ = "doctor_observation_revisions"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    observation_id = Column(
+        String, ForeignKey("doctor_observations.id"), nullable=False, index=True
+    )
+    doctor_id = Column(
+        String, ForeignKey("doctors.id"), nullable=False, index=True
+    )
+    observation_text = Column(Text, nullable=False)
+    revised_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    doctor = relationship("Doctor")
