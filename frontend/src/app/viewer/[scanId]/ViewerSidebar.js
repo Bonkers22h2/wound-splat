@@ -87,6 +87,7 @@ function ReconstructionQuality({ measurements }) {
 // Right-hand sidebar: measurements, quality, view-mode toggles, and downloads.
 export default function ViewerSidebar({
   scanId,
+  patientPortal = false,
   returnTo,
   measurements,
   measurementError,
@@ -149,11 +150,13 @@ export default function ViewerSidebar({
           {fullLoading ? 'Loading full scene…' : (fullScene ? 'Show Wound Only' : 'Show Full Scene')}
         </button>
 
-        <Link href={standaloneHref('tissue', scanId, viewerHref)} className="btn btn-secondary btn-block">
-          Analyse Tissue Types
-        </Link>
+        {!patientPortal && (
+          <Link href={standaloneHref('tissue', scanId, viewerHref)} className="btn btn-secondary btn-block">
+            Analyse Tissue Types
+          </Link>
+        )}
 
-        <a href={scanUrls.reportPdf(scanId)} className="btn btn-primary btn-block">
+        <a href={scanUrls.reportPdf(scanId, patientPortal)} className="btn btn-primary btn-block">
           Download Report PDF
         </a>
 

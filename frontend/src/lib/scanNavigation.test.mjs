@@ -12,7 +12,7 @@ test('return paths reject external, executable, unrelated and cross-scan viewer 
   for (const value of ['https://evil.test', '//evil.test', '/\\evil.test', 'javascript:alert(1)', '/login', '/api/auth/logout', '/viewer/other', '/tissue/s1']) {
     assert.equal(returnDestination(value, 's1').href, '/longitudinal?scan=s1')
   }
-  assert.equal(returnDestination('/patient?patient=p&tab=history', 's1').href, '/patient?patient=p&tab=history')
+  assert.equal(returnDestination('/patient?patient=p&tab=history', 's1').href, '/patient?tab=history')
 })
 
 test('nested viewer return preserves its origin without circular tissue navigation', () => {
