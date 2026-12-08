@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { prepareScans, selectPair, measurementValue, measurementDelta, comparisonCsv } from './longitudinal.mjs'
+import { metricPlot } from './trendChart.mjs'
 
 const scan = (id, value, calibrated = true) => ({
   id, status: 'rendered', created_at: '2026-11-27T10:00:00Z',
@@ -45,10 +46,24 @@ test('zero and one scan never produce a fabricated baseline', () => {
   assert.deepEqual(selectPair([]), { a: '', b: '' })
   assert.deepEqual(selectPair([scan('only', 2)]), { a: '', b: 'only' })
 })
-test('selected pair is distinct and ignores IDs outside the current patient', () => {
+test('default comparison spans first and latest scans; selected pairs remain distinct', () => {
   const scans = [scan('a', 1), scan('b', 2), scan('c', 3)]
-  assert.deepEqual(selectPair(scans, 'other-patient'), { a: 'b', b: 'c' })
-  assert.deepEqual(selectPair(scans, 'a'), { a: 'b', b: 'a' })
+  assert.deepEqual(selectPair(scans, 'other-patient'), { a: 'a', b: 'c' })
+  assert.deepEqual(selectPair(scans, 'b'), { a: 'a', b: 'b' })
+  assert.deepEqual(selectPair(scans, 'a'), { a: 'c', b: 'a' })
+})
+test('trend points use elapsed dates and keep uncalibrated values unavailable', () => {
+  const scans = [
+    { ...scan('day-1', 4), assessed_at: '2026-10-01T00:00:00Z' },
+    { ...scan('day-2', 3, false), assessed_at: '2026-10-02T00:00:00Z' },
+    { ...scan('day-11', 2), assessed_at: '2026-10-11T00:00:00Z' },
+  ]
+  const plot = metricPlot(scans, 'volume_cm3')
+  assert.equal(plot.points[0].x, 50)
+  assert.equal(plot.points[1].x, 82)
+  assert.equal(plot.points[2].x, 370)
+  assert.equal(plot.points[1].y, null)
+  assert.equal(plot.points[2].value, 2)
 })
 test('missing, uncalibrated, nonfinite and withheld measurements are unavailable', () => {
   for (const s of [null, scan('a', null), scan('a', 10, false), scan('a', NaN),

@@ -1,5 +1,5 @@
 from sqlalchemy import (
-    Boolean, Column, String, Float, DateTime, Enum, ForeignKey, Text, Integer
+    Boolean, Column, String, Float, Date, DateTime, Enum, ForeignKey, Text, Integer
 )
 from sqlalchemy.orm import relationship
 from app.database import Base
@@ -243,3 +243,32 @@ class DoctorObservation(Base):
     wound = relationship("Wound", back_populates="observations")
     scan = relationship("Scan", back_populates="observations")
     doctor = relationship("Doctor", back_populates="observations")
+
+
+class DoctorObservationDetails(Base):
+    """Optional observation scope metadata, kept separate for safe upgrades."""
+    __tablename__ = "doctor_observation_details"
+
+    observation_id = Column(
+        String, ForeignKey("doctor_observations.id"), primary_key=True
+    )
+    observation_type = Column(String, nullable=False)
+    start_date = Column(Date, nullable=True)
+    end_date = Column(Date, nullable=True)
+    scan_ids_json = Column(Text, nullable=False, default="[]")
+
+
+class DoctorObservationRevision(Base):
+    """Prior authored text retained whenever a clinician edits an observation."""
+    __tablename__ = "doctor_observation_revisions"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    observation_id = Column(
+        String, ForeignKey("doctor_observations.id"), nullable=False, index=True
+    )
+    doctor_id = Column(
+        String, ForeignKey("doctors.id"), nullable=False, index=True
+    )
+    observation_text = Column(Text, nullable=False)
+    revised_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    doctor = relationship("Doctor")

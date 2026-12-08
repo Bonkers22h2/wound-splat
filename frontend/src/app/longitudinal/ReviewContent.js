@@ -4,7 +4,6 @@ import Link from 'next/link'
 import { scanUrls } from '@/lib/api'
 import { assessmentDate, comparisonCsv, formatMeasurement, measurementDelta, measurementRows, measurementValue, selectPair } from '@/lib/longitudinal.mjs'
 import ReviewViewport from './ReviewViewport'
-import MetricTrendChart from './MetricTrendChart'
 import TissueSelection from '../tissue/[scanId]/TissueSelection'
 import styles from './longitudinal.module.css'
 import { reviewHref, standaloneHref } from '@/lib/scanNavigation.mjs'
@@ -19,7 +18,7 @@ export function ReviewContent({ patient, scans, preferredScanId = '', baselineId
     if (baselineId !== selected.b && scans.some(s => s.id === baselineId)) selected.a = baselineId
     return selected
   })
-  const [viewMode, setViewMode] = useState(['side', 'overlay', '3d'].includes(initialView) ? initialView : scans.length > 1 ? 'side' : '3d')
+  const [viewMode, setViewMode] = useState(['side', '3d'].includes(initialView) ? initialView : scans.length > 1 ? 'side' : '3d')
   const [showTissue, setShowTissue] = useState(false)
   const fallback = selectPair(scans, preferredScanId)
   const b = scans.find(s => s.id === pair.b) || scans.find(s => s.id === fallback.b)
@@ -81,24 +80,18 @@ export function ReviewContent({ patient, scans, preferredScanId = '', baselineId
       </div>
     </section>
 
-    <div className="comparison-warning"><span className="warning-symbol">!</span><div>
-      <strong>{a ? 'Interpret apparent changes with caution' : 'Your first scan is ready for review'}</strong>
-      <p>{!a && 'A second completed scan is needed for comparison. '}3D views are independently centered and scaled for display, not spatially registered between visits. Physical measurements require calibration; automated measurements are experimental.</p>
-      {[a, b].filter(Boolean).map(s => s.issues?.length > 0 && <p key={s.id}>{label(s)}: {s.issues.join(' ')}</p>)}
-    </div></div>
-
     <section className="comparison-card">
       <div className="comparison-toolbar">
         <div className="view-tabs" role="tablist" aria-label="Comparison view">
-          {[['side', 'Side-by-Side Viewports'], ['overlay', 'Overlay / Opacity'], ['3d', '3D / Tissue Preview']].map(([mode, title]) =>
-            <button key={mode} role="tab" aria-selected={viewMode === mode} className={viewMode === mode ? 'active' : ''} disabled={mode === 'overlay' && !a} onClick={() => setViewMode(mode)}>{title}</button>)}
-        </div><span className="toolbar-status">Real scan data · Independent views</span>
+          {[['side', 'Side by side'], ['3d', 'Single scan & tissue']].map(([mode, title]) =>
+            <button key={mode} role="tab" aria-selected={viewMode === mode} className={viewMode === mode ? 'active' : ''} onClick={() => setViewMode(mode)}>{title}</button>)}
+        </div><span className="toolbar-status">Real scan data · Views are not spatially registered</span>
       </div>
+      <p className={styles.notice}>3D scans are independently centered. Physical measurements require valid calibration; reductions are not a healing determination.</p>
       {viewMode === 'side' && <div className={styles.sideStage}>
         {a ? <ReviewViewport key={`a-${a.id}`} scanId={a.id} returnTo={returnTo} onLeave={rememberReview} label={`Scan A · ${label(a)}`} /> : <div className={styles.placeholder}>A second completed scan is needed for side-by-side review.</div>}
         <ReviewViewport key={`b-${b.id}`} scanId={b.id} returnTo={returnTo} onLeave={rememberReview} label={`Scan B · ${label(b)}`} />
       </div>}
-      {viewMode === 'overlay' && a && <FrameOverlay key={`${a.id}-${b.id}`} a={a} b={b} />}
       {viewMode === '3d' && <>
         <ReviewViewport key={b.id} scanId={b.id} returnTo={returnTo} onLeave={rememberReview} label={label(b)} />
         <div className={`${styles.notice} ${styles.actions}`}>
@@ -114,7 +107,7 @@ export function ReviewContent({ patient, scans, preferredScanId = '', baselineId
     </section>
 
     <div className="analysis-grid">
-      <section className="analysis-card"><div className="analysis-header"><div><span className="section-kicker">Geometric comparison</span><h2>Measurement deltas</h2></div><span className="decision-badge">Decision support</span></div>
+      <section className="analysis-card"><div className="analysis-header"><div><span className="section-kicker">Geometric comparison</span><h2>Measurement differences</h2></div></div>
         <div className="measurement-table"><div className="measurement-row measurement-head"><span>Metric</span><span>Scan A</span><span>Scan B</span><span>Apparent change</span></div>
           {measurementRows.map(({ key, label: title, unit }) => {
             const delta = measurementDelta(a, b, key)
@@ -125,7 +118,6 @@ export function ReviewContent({ patient, scans, preferredScanId = '', baselineId
           })}
         </div>
       </section>
-      <section className="analysis-card trend-card"><div className="analysis-header"><div><span className="section-kicker">Multi-visit trend</span><h2>Volume &amp; depth</h2></div></div><MetricTrendChart scans={scans} /></section>
     </div>
 
     <section className="analysis-card tissue-card"><div className="analysis-header"><div><span className="section-kicker">Tissue segmentation</span><h2>Tissue composition</h2></div>
@@ -148,21 +140,4 @@ export function ReviewContent({ patient, scans, preferredScanId = '', baselineId
       <button className="export-button" disabled={!a} title={!a ? 'A second completed scan is needed' : 'Download actual measurements and saved tissue results'} onClick={exportSummary}>Export Comparison Summary <span>CSV</span></button>
     </footer>
   </div>
-}
-
-function FrameOverlay({ a, b }) {
-  const [opacity, setOpacity] = useState(50)
-  const [failed, setFailed] = useState(false)
-  return <>
-    <p className={styles.notice}>Unregistered video frames only. Opacity is a visual aid, not evidence of geometric alignment or healing.</p>
-    <div className={styles.overlay}>
-      {/* Original frames retain their aspect ratio; this is not a 3D registration. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={scanUrls.tissueFrame(a.id)} alt="Baseline video frame" onError={() => setFailed(true)} />
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={scanUrls.tissueFrame(b.id)} alt="Current video frame" style={{ opacity: opacity / 100 }} onError={() => setFailed(true)} />
-      {failed ? <div className={styles.viewerNotice} role="alert">A frame is unavailable. Use the 3D review or retry later.</div> :
-        <label className={styles.overlayControl}>Current frame opacity: {opacity}%<input aria-label="Current frame opacity" type="range" min="0" max="100" value={opacity} onChange={e => setOpacity(Number(e.target.value))} /></label>}
-    </div>
-  </>
 }

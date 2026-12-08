@@ -284,12 +284,21 @@ export const longitudinalApi = {
 
   /**
    * @param {string} woundId
-   * @param {{ observationText: string, scanId?: string | null, observedAt?: string | null }} payload
+   * @param {{ observationText: string, scanId?: string | null, observedAt?: string | null, observationType?: string, startDate?: string | null, endDate?: string | null }} payload
    */
-  createObservation: (woundId, { observationText, scanId = null, observedAt = null }) =>
+  createObservation: (woundId, { observationText, scanId = null, observedAt = null, observationType, startDate = null, endDate = null }) =>
     jsonPost(`/longitudinal/wounds/${woundId}/observations`, {
       observation_text: observationText,
       scan_id: scanId || null,
       observed_at: observedAt || null,
+      observation_type: observationType,
+      start_date: startDate || null,
+      end_date: endDate || null,
+    }),
+
+  /** @param {string} woundId @param {string} observationId @param {string} observationText */
+  updateObservation: (woundId, observationId, observationText) =>
+    jsonPatch(`/longitudinal/wounds/${woundId}/observations/${observationId}`, {
+      observation_text: observationText,
     }),
 }
