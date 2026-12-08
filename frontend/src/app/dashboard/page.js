@@ -14,6 +14,33 @@ import {
   subscribeAuth,
 } from '@/lib/auth'
 
+const ASSESSMENTS_PER_PAGE = 5
+const PATIENTS_PER_PAGE = 3
+
+function PaginationControls({ label, page, pageCount, onPageChange }) {
+  return (
+    <nav className="dashboard-pagination" aria-label={`${label} pagination`}>
+      <button
+        type="button"
+        className="dashboard-pagination-button"
+        onClick={() => onPageChange(page - 1)}
+        disabled={page <= 1}
+      >
+        Previous
+      </button>
+      <span>Page {page} of {pageCount}</span>
+      <button
+        type="button"
+        className="dashboard-pagination-button"
+        onClick={() => onPageChange(page + 1)}
+        disabled={page >= pageCount}
+      >
+        Next
+      </button>
+    </nav>
+  )
+}
+
 export default function DashboardPage() {
   const router = useRouter()
   const session = useSyncExternalStore(
@@ -26,6 +53,8 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [refreshTick, setRefreshTick] = useState(0)
+  const [assessmentPage, setAssessmentPage] = useState(1)
+  const [patientPage, setPatientPage] = useState(1)
 
   useEffect(() => {
     let active = true
@@ -52,11 +81,25 @@ export default function DashboardPage() {
 
   const handleRefresh = () => {
     setLoading(true)
+    setAssessmentPage(1)
+    setPatientPage(1)
     setRefreshTick(t => t + 1)
   }
 
   const patients = summary?.patients || []
   const assessments = summary?.assessments || []
+  const assessmentPageCount = Math.max(1, Math.ceil(assessments.length / ASSESSMENTS_PER_PAGE))
+  const patientPageCount = Math.max(1, Math.ceil(patients.length / PATIENTS_PER_PAGE))
+  const currentAssessmentPage = Math.min(assessmentPage, assessmentPageCount)
+  const currentPatientPage = Math.min(patientPage, patientPageCount)
+  const pagedAssessments = assessments.slice(
+    (currentAssessmentPage - 1) * ASSESSMENTS_PER_PAGE,
+    currentAssessmentPage * ASSESSMENTS_PER_PAGE
+  )
+  const pagedPatients = patients.slice(
+    (currentPatientPage - 1) * PATIENTS_PER_PAGE,
+    currentPatientPage * PATIENTS_PER_PAGE
+  )
   const stats = summary?.stats || {
     totalPatients: 0,
     totalAssessments: 0,
@@ -110,9 +153,6 @@ export default function DashboardPage() {
                 <Icon name="refresh" size={15} />
                 {loading ? 'Refreshing…' : 'Refresh'}
               </button>
-              <Link href="/longitudinal" className="btn btn-primary">
-                Longitudinal review
-              </Link>
             </div>
           </div>
 
@@ -180,78 +220,105 @@ export default function DashboardPage() {
             </div>
           </section>
 
-          <div className="dashboard-main-grid">
-            <div className="dashboard-primary-col">
-              <section className="card" aria-label="Recent wound assessments">
-                <div className="card-header">
-                  <div>
-                    <h2 className="card-title">Recent assessments</h2>
-                    <span className="card-subtitle">Latest wound video submissions and processing status</span>
-                  </div>
-                  {/* <Link href="/admin" className="dashboard-card-link">View full queue</Link> */}
+          <div
+            className="dashboard-main-grid"
+            style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}
+          >
+            <section className="card" aria-label="Recent wound assessments">
+              <div className="card-header">
+                <div>
+                  <h2 className="card-title">Recent assessments</h2>
+                  <span className="card-subtitle">Latest wound video submissions and processing status</span>
                 </div>
-                {assessments.length === 0 ? (
-                  <div className="empty">
-                    <div className="empty-icon"><Icon name="activity" size={20} /></div>
-                    <strong>{loading ? 'Loading assessments…' : 'No assessments yet'}</strong>
-                    <span className="helper">Submitted wound videos will appear here with status and 3D review links.</span>
-                  </div>
-                ) : (
-                  <div className="table-wrap">
-                    <table className="table">
-                      <thead>
-                        <tr>
-                          <th>Assessment</th>
-                          <th>Patient</th>
-                          <th>Status</th>
-                          <th>Review</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {assessments.slice(0, 6).map(scan => (
-                          <tr key={scan.id}>
-                            <td>
-                              <strong style={{ display: 'block' }}>{scan.video_filename}</strong>
-                              <span className="muted" style={{ fontSize: '12px' }}>
-                                {scan.created_at ? new Date(scan.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
-                              </span>
-                            </td>
-                            <td>
-                              <span style={{ display: 'block', fontWeight: 600 }}>{scan.patient_name || 'Patient'}</span>
-                              <span className="mono-code" style={{ fontSize: '12px' }}>{scan.patient_code || '—'}</span>
-                            </td>
-                            <td>
-                              <span className={`status status-${scan.status}`}>{scan.status}</span>
-                              {scan.status === 'processing' && (
-                                <div className="progress-bar" style={{ marginTop: '6px', minWidth: '96px' }}>
-                                  <div style={{ width: `${scan.progress_percent || 0}%` }} />
-                                </div>
-                              )}
-                            </td>
-                            <td>
-                              {scan.status === 'rendered' ? (
-                                <div className="assessment-actions">
-                                  <Link href={standaloneHref('viewer', scan.id, '/dashboard')} className="dashboard-card-link">3D View</Link>
-                                  <Link href={standaloneHref('tissue', scan.id, '/dashboard')} className="dashboard-card-link">Tissue</Link>
-                                </div>
-                              ) : (
-                                <span className="muted">—</span>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                {assessments.length > 0 && (
+                  <PaginationControls
+                    label="Recent assessments"
+                    page={currentAssessmentPage}
+                    pageCount={assessmentPageCount}
+                    onPageChange={setAssessmentPage}
+                  />
                 )}
-              </section>
+                {/* <Link href="/admin" className="dashboard-card-link">View full queue</Link> */}
+              </div>
+              {assessments.length === 0 ? (
+                <div className="empty">
+                  <div className="empty-icon"><Icon name="activity" size={20} /></div>
+                  <strong>{loading ? 'Loading assessments…' : 'No assessments yet'}</strong>
+                  <span className="helper">Submitted wound videos will appear here with status and 3D review links.</span>
+                </div>
+              ) : (
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>Assessment</th>
+                        <th>Patient</th>
+                        <th>Status</th>
+                        <th>Review</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pagedAssessments.map(scan => (
+                        <tr key={scan.id}>
+                          <td>
+                            <strong style={{ display: 'block' }}>{scan.video_filename}</strong>
+                            <span className="muted" style={{ fontSize: '12px' }}>
+                              {scan.created_at ? new Date(scan.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
+                            </span>
+                          </td>
+                          <td>
+                            <span style={{ display: 'block', fontWeight: 600 }}>{scan.patient_name || 'Patient'}</span>
+                            <span className="mono-code" style={{ fontSize: '12px' }}>{scan.patient_code || '—'}</span>
+                          </td>
+                          <td>
+                            <span className={`status status-${scan.status}`}>{scan.status}</span>
+                            {scan.status === 'processing' && (
+                              <div className="progress-bar" style={{ marginTop: '6px', minWidth: '96px' }}>
+                                <div style={{ width: `${scan.progress_percent || 0}%` }} />
+                              </div>
+                            )}
+                          </td>
+                          <td>
+                            {scan.status === 'rendered' ? (
+                              <div className="assessment-actions">
+                                <Link href={standaloneHref('viewer', scan.id, '/dashboard')} className="dashboard-card-link">3D View</Link>
+                                <Link href={standaloneHref('tissue', scan.id, '/dashboard')} className="dashboard-card-link">Tissue</Link>
+                              </div>
+                            ) : (
+                              <span className="muted">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
 
+            <div
+              className="dashboard-secondary-grid"
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
+                gap: '18px',
+                alignItems: 'stretch',
+              }}
+            >
               <section className="card" aria-label="Registered patients">
                 <div className="card-header">
                   <div>
                     <h2 className="card-title">Patient summary</h2>
                     <span className="card-subtitle">Recently active patient records</span>
                   </div>
+                  {patients.length > 0 && (
+                    <PaginationControls
+                      label="Patient summary"
+                      page={currentPatientPage}
+                      pageCount={patientPageCount}
+                      onPageChange={setPatientPage}
+                    />
+                  )}
                   {/* <Link href="/admin" className="dashboard-card-link">Manage patients</Link> */}
                 </div>
                 {patients.length === 0 ? (
@@ -272,7 +339,7 @@ export default function DashboardPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {patients.slice(0, 5).map(patient => (
+                        {pagedPatients.map(patient => (
                           <tr key={patient.id}>
                             <td>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -292,148 +359,81 @@ export default function DashboardPage() {
                   </div>
                 )}
               </section>
-            </div>
 
-            <aside className="dashboard-side-col" aria-label="Pipeline health and shortcuts">
-              <section className="card">
-                <div className="card-header">
-                  <h2 className="card-title">Pipeline breakdown</h2>
-                  <span className="muted" style={{ fontSize: '12px' }}>{stats.totalAssessments} total</span>
-                </div>
-                <div className="card-body">
-                  <div className="pipeline-bar" aria-label="Assessment status distribution">
-                    {stats.completedAssessments > 0 && (
-                      <span
-                        className="pipeline-seg seg-rendered"
-                        style={{ width: `${pct(stats.completedAssessments)}%` }}
-                        title={`Completed: ${stats.completedAssessments}`}
-                      />
-                    )}
-                    {stats.processingAssessments > 0 && (
-                      <span
-                        className="pipeline-seg seg-processing"
-                        style={{ width: `${pct(stats.processingAssessments)}%` }}
-                        title={`Processing: ${stats.processingAssessments}`}
-                      />
-                    )}
-                    {stats.queuedAssessments > 0 && (
-                      <span
-                        className="pipeline-seg seg-queued"
-                        style={{ width: `${pct(stats.queuedAssessments)}%` }}
-                        title={`Queued: ${stats.queuedAssessments}`}
-                      />
-                    )}
-                    {stats.failedAssessments > 0 && (
-                      <span
-                        className="pipeline-seg seg-failed"
-                        style={{ width: `${pct(stats.failedAssessments)}%` }}
-                        title={`Failed: ${stats.failedAssessments}`}
-                      />
-                    )}
+              <aside className="dashboard-side-col" aria-label="Pipeline health and shortcuts">
+                <section className="card">
+                  <div className="card-header">
+                    <h2 className="card-title">Pipeline breakdown</h2>
+                    <span className="muted" style={{ fontSize: '12px' }}>{stats.totalAssessments} total</span>
                   </div>
-
-                  <div className="pipeline-legend">
-                    <div className="pipeline-row">
-                      <span><i className="legend-dot seg-rendered" />Completed</span>
-                      <strong className="tabular">{stats.completedAssessments}</strong>
-                    </div>
-                    <div className="pipeline-row">
-                      <span><i className="legend-dot seg-processing" />Processing</span>
-                      <strong className="tabular">{stats.processingAssessments}</strong>
-                    </div>
-                    <div className="pipeline-row">
-                      <span><i className="legend-dot seg-queued" />Queued</span>
-                      <strong className="tabular">{stats.queuedAssessments}</strong>
-                    </div>
-                    <div className="pipeline-row">
-                      <span><i className="legend-dot seg-failed" />Failed</span>
-                      <strong className="tabular">{stats.failedAssessments}</strong>
-                    </div>
-                  </div>
-
-                  <div className="coverage-box">
-                    <div className="coverage-head">
-                      <span>Measurement coverage</span>
-                      <strong className="tabular">{measurementCoverage}%</strong>
-                    </div>
-                    <div className="progress-bar">
-                      <div style={{ width: `${measurementCoverage}%`, background: 'var(--teal)' }} />
-                    </div>
-                    <p className="helper" style={{ marginTop: '6px' }}>
-                      {stats.withMeasurements} of {stats.completedAssessments} rendered scans include geometry measurements.
-                    </p>
-                  </div>
-                </div>
-              </section>
-{/* 
-              <section className="card">
-                <div className="card-header">
-                  <h2 className="card-title">Latest ready scan</h2>
-                  {latestRendered && <span className="status status-rendered">Rendered</span>}
-                </div>
-                <div className="card-body">
-                  {latestRendered ? (
-                    <>
-                      <div className="spotlight-title">{latestRendered.video_filename}</div>
-                      <p className="helper" style={{ marginTop: '4px' }}>
-                        {latestRendered.patient_name} · <span className="mono-code">{latestRendered.patient_code}</span>
-                      </p>
-                      {latestRendered.registration_rate != null && (
-                        <p className="helper" style={{ marginTop: '4px' }}>
-                          Registration rate: <strong>{latestRendered.registration_rate}%</strong>
-                        </p>
+                  <div className="card-body">
+                    <div className="pipeline-bar" aria-label="Assessment status distribution">
+                      {stats.completedAssessments > 0 && (
+                        <span
+                          className="pipeline-seg seg-rendered"
+                          style={{ width: `${pct(stats.completedAssessments)}%` }}
+                          title={`Completed: ${stats.completedAssessments}`}
+                        />
                       )}
-                      <div className="spotlight-actions">
-                        <Link href={standaloneHref('viewer', latestRendered.id, '/dashboard')} className="btn btn-primary">
-                          <Icon name="eye" size={15} />
-                          Open 3D viewer
-                        </Link>
-                        <Link href={standaloneHref('tissue', latestRendered.id, '/dashboard')} className="btn btn-secondary">
-                          <Icon name="layers" size={15} />
-                          Tissue analysis
-                        </Link>
-                      </div>
-                    </>
-                  ) : (
-                    <p className="helper">
-                      No completed 3D scans yet. Once a video finishes processing, direct 3D and tissue links will appear here.
-                    </p>
-                  )}
-                </div>
-              </section> */}
+                      {stats.processingAssessments > 0 && (
+                        <span
+                          className="pipeline-seg seg-processing"
+                          style={{ width: `${pct(stats.processingAssessments)}%` }}
+                          title={`Processing: ${stats.processingAssessments}`}
+                        />
+                      )}
+                      {stats.queuedAssessments > 0 && (
+                        <span
+                          className="pipeline-seg seg-queued"
+                          style={{ width: `${pct(stats.queuedAssessments)}%` }}
+                          title={`Queued: ${stats.queuedAssessments}`}
+                        />
+                      )}
+                      {stats.failedAssessments > 0 && (
+                        <span
+                          className="pipeline-seg seg-failed"
+                          style={{ width: `${pct(stats.failedAssessments)}%` }}
+                          title={`Failed: ${stats.failedAssessments}`}
+                        />
+                      )}
+                    </div>
 
-              <section className="card">
-                <div className="card-header">
-                  <h2 className="card-title">Workspace links</h2>
-                </div>
-                <div className="quick-list">
-                  <Link href="/longitudinal" className="quick-list-item">
-                    <span className="quick-list-icon"><Icon name="clock" size={16} /></span>
-                    <div>
-                      <strong>Longitudinal monitoring</strong>
-                      <span>Compare healing progress across visits</span>
+                    <div className="pipeline-legend">
+                      <div className="pipeline-row">
+                        <span><i className="legend-dot seg-rendered" />Completed</span>
+                        <strong className="tabular">{stats.completedAssessments}</strong>
+                      </div>
+                      <div className="pipeline-row">
+                        <span><i className="legend-dot seg-processing" />Processing</span>
+                        <strong className="tabular">{stats.processingAssessments}</strong>
+                      </div>
+                      <div className="pipeline-row">
+                        <span><i className="legend-dot seg-queued" />Queued</span>
+                        <strong className="tabular">{stats.queuedAssessments}</strong>
+                      </div>
+                      <div className="pipeline-row">
+                        <span><i className="legend-dot seg-failed" />Failed</span>
+                        <strong className="tabular">{stats.failedAssessments}</strong>
+                      </div>
                     </div>
-                    <Icon name="chevron" size={15} />
-                  </Link>
-                  <Link href="/admin" className="quick-list-item">
-                    <span className="quick-list-icon"><Icon name="activity" size={16} /></span>
-                    <div>
-                      <strong>Clinical workspace</strong>
-                      <span>Processing queue &amp; patient registration</span>
+
+                    <div className="coverage-box">
+                      <div className="coverage-head">
+                        <span>Measurement coverage</span>
+                        <strong className="tabular">{measurementCoverage}%</strong>
+                      </div>
+                      <div className="progress-bar">
+                        <div style={{ width: `${measurementCoverage}%`, background: 'var(--teal)' }} />
+                      </div>
+                      <p className="helper" style={{ marginTop: '6px' }}>
+                        {stats.withMeasurements} of {stats.completedAssessments} rendered scans include geometry measurements.
+                      </p>
                     </div>
-                    <Icon name="chevron" size={15} />
-                  </Link>
-                  <Link href="/patient" className="quick-list-item">
-                    <span className="quick-list-icon"><Icon name="upload" size={16} /></span>
-                    <div>
-                      <strong>Patient upload portal</strong>
-                      <span>Submit new wound video recordings</span>
-                    </div>
-                    <Icon name="chevron" size={15} />
-                  </Link>
-                </div>
-              </section>
-            </aside>
+                  </div>
+                </section>
+
+              </aside>
+            </div>
           </div>
         </div>
       </main>
