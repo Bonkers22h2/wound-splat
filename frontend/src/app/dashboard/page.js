@@ -220,10 +220,7 @@ export default function DashboardPage() {
             </div>
           </section>
 
-          <div
-            className="dashboard-main-grid"
-            style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}
-          >
+          <div className="dashboard-main-grid">
             <section className="card" aria-label="Recent wound assessments">
               <div className="card-header">
                 <div>
@@ -296,15 +293,7 @@ export default function DashboardPage() {
               )}
             </section>
 
-            <div
-              className="dashboard-secondary-grid"
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
-                gap: '18px',
-                alignItems: 'stretch',
-              }}
-            >
+            <div className="dashboard-secondary-grid">
               <section className="card" aria-label="Registered patients">
                 <div className="card-header">
                   <div>
