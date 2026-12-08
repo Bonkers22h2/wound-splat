@@ -141,6 +141,44 @@ def tissue_flowables(tissue, clinician_report=False):
     return flowables
 
 
+def recommendation_flowables(recommendations, clinician_report=False):
+    if clinician_report:
+        return []
+
+    flowables = [
+        Spacer(1, 0.3*cm),
+        Paragraph(
+            '<font color="#0F6E56"><b>RECOMMENDATIONS</b></font>',
+            ParagraphStyle('recommendations_title', fontSize=10, spaceAfter=4),
+        ),
+        HRFlowable(width="100%", thickness=1.5, color=TEAL),
+        Spacer(1, 0.2*cm),
+    ]
+    for title, body in recommendations:
+        rec_data = [[
+            Paragraph(
+                f'<b>{title}</b><br/><font size="8" color="#78350f">{body}</font>',
+                ParagraphStyle(
+                    'rec',
+                    fontSize=9,
+                    leading=13,
+                    textColor=colors.HexColor('#92400e'),
+                ),
+            )
+        ]]
+        rec_table = Table(rec_data, colWidths=[17.5*cm])
+        rec_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, -1), AMBER_LIGHT),
+            ('PADDING', (0, 0), (-1, -1), 10),
+            ('BOX', (0, 0), (-1, -1), 0.5, AMBER),
+            ('LEFTPADDING', (0, 0), (-1, -1), 12),
+        ]))
+        flowables.append(rec_table)
+        flowables.append(Spacer(1, 0.15*cm))
+
+    return flowables
+
+
 def _general_notes():
     """Context that applies to any diabetic foot ulcer, stated as context.
 
@@ -481,6 +519,41 @@ def generate_report(scan_id, patient_name, patient_code, video_filename,
     story.append(Spacer(1, 0.2*cm))
     story.append(Paragraph(assessment, ParagraphStyle('a', fontSize=9, leading=14,
                                                        textColor=colors.HexColor('#374151'))))
+
+    story.extend(recommendation_flowables(recs, clinician_report=clinician_report))
+
+    story.append(Spacer(1, 0.3*cm))
+    story.append(HRFlowable(width="100%", thickness=0.5, color=BORDER))
+    story.append(Spacer(1, 0.2*cm))
+    registration_note = (
+        f"The frame registration rate was {registration_rate:.1f}%, based on the "
+        "proportion of source video frames used in the 3D reconstruction. It is "
+        "not a measure of dimensional accuracy. "
+        if registration_rate is not None else
+        "The frame registration rate could not be determined. "
+    )
+    disclaimer = (
+        "<b>Disclaimer:</b> This report is generated automatically by the "
+        "Wound-Splat 3D reconstruction system for monitoring purposes only. It is "
+        "not a substitute for professional clinical diagnosis or treatment. "
+        "Measurements are estimates based on 3D Gaussian Splatting reconstruction. "
+        f"{registration_note}"
+        "Please consult a qualified healthcare provider for clinical decisions."
+    )
+    story.append(Paragraph(
+        disclaimer,
+        ParagraphStyle('d', fontSize=8, textColor=GRAY, leading=12),
+    ))
+    story.append(Spacer(1, 0.2*cm))
+    story.append(Paragraph(
+        "Wound-Splat v1.0 — GPU-Accelerated 3D Wound Monitoring System — "
+        "Technological Institute of the Philippines",
+        ParagraphStyle('f', fontSize=8, textColor=GRAY, alignment=TA_CENTER),
+    ))
+
+    doc.build(story)
+    print(f"Report generated: {pdf_path}")
+    return pdf_path
 
 
 if __name__ == "__main__":

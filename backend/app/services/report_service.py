@@ -1,4 +1,5 @@
 """Lets the pipeline call the standalone generate_report.py script."""
+import os
 import sys
 
 from app.paths import BACKEND_DIR
@@ -15,14 +16,20 @@ def generate_scan_report(scan_id: str, **report_kwargs) -> bool:
 
         report_kwargs.setdefault('measurement_mode', saved_measurement_metadata(
             report_kwargs.get('output_dir'))['measurement_mode'])
-        generate_report(scan_id=scan_id, **report_kwargs)
+        report_path = generate_report(scan_id=scan_id, **report_kwargs)
+        if not isinstance(report_path, (str, os.PathLike)) or not os.path.isfile(report_path):
+            raise RuntimeError("Patient report PDF was not created.")
 
         doctor_report_kwargs = {
             **report_kwargs,
             "pdf_filename": "doctor_report.pdf",
             "clinician_report": True,
         }
-        generate_report(scan_id=scan_id, **doctor_report_kwargs)
+        doctor_report_path = generate_report(scan_id=scan_id, **doctor_report_kwargs)
+        if not isinstance(doctor_report_path, (str, os.PathLike)) or not os.path.isfile(
+            doctor_report_path
+        ):
+            raise RuntimeError("Clinician report PDF was not created.")
         return True
     except Exception as exc:
         print(f"[{scan_id}] Report generation failed (non-critical): {exc}")

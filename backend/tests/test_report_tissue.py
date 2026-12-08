@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.services.report_service import generate_scan_report
-from generate_report import generate_report, tissue_flowables
+from generate_report import generate_report, recommendation_flowables, tissue_flowables
 
 
 def test_report_can_use_a_custom_filename(tmp_path):
@@ -47,6 +47,18 @@ def _text(flowables):
         for row in getattr(flowable, "_cellvalues", []) or []:
             parts.extend(str(cell) for cell in row)
     return " ".join(parts)
+
+
+def test_recommendations_are_omitted_from_clinician_report_only():
+    recommendations = [("Monitoring", "Example recommendation text")]
+
+    assert recommendation_flowables(
+        recommendations,
+        clinician_report=True,
+    ) == []
+    assert "Example recommendation text" in _text(
+        recommendation_flowables(recommendations)
+    )
 
 
 def test_no_tissue_section_when_the_scan_was_never_analysed():
