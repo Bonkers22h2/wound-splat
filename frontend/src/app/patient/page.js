@@ -241,7 +241,6 @@ function PatientPortal({ requestedPatient }) {
               <h1 className="page-title">Welcome, {patientName}</h1>
               <p className="page-subtitle">Patient code · <strong className="mono-code">{patientCode}</strong></p>
             </div>
-            <div style={{ display: 'flex', gap: 8 }}><Link className="btn btn-secondary" href={`/longitudinal?patient=${encodeURIComponent(patientId)}`}>Longitudinal review</Link><Link className="btn btn-secondary" href="/patient">Change patient</Link><button className="btn btn-primary" onClick={() => setTab('upload')}>Upload new scan</button></div>
           </div>
 
           <LoadError error={historyError} stale={scans.length > 0} onRetry={loadScans} />
