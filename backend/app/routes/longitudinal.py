@@ -357,7 +357,7 @@ def list_patient_wounds(patient_id: str, current_doctor: Doctor = Depends(get_cu
     patient = _get_patient_or_404(db, patient_id, current_doctor.id)
     wounds = (
         db.query(Wound)
-        .filter(Wound.patient_id == patient_id)
+        .filter(Wound.patient_id == patient_id, Wound.is_active.is_(True))
         .order_by(Wound.created_at.asc())
         .all()
     )
@@ -382,7 +382,11 @@ def list_patient_wounds(patient_id: str, current_doctor: Doctor = Depends(get_cu
     unassigned = (
         db.query(Scan)
         .options(joinedload(Scan.measurements), joinedload(Scan.tissue_result))
-        .filter(Scan.patient_id == patient_id, Scan.wound_id.is_(None))
+        .filter(
+            Scan.patient_id == patient_id,
+            Scan.wound_id.is_(None),
+            Scan.status != ScanStatus.FAILED or Scan.status != ScanStatus.PROCESSING or Scan.status != ScanStatus.QUEUED,
+        )
         .all()
     )
     unassigned_ordered = sort_scans_chronologically(unassigned)
@@ -439,6 +443,24 @@ def update_wound(
     return _wound_meta(wound)
 
 
+@router.delete(
+    "/wounds/{wound_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_wound(
+    wound_id: str,
+    current_doctor: Doctor = Depends(get_current_doctor), db: Session = Depends(get_db),
+):
+    """Remove a wound from active tracking while preserving scans and observations."""
+    wound = _get_wound_or_404(db, wound_id, current_doctor.id)
+    db.query(Scan).filter(
+        Scan.patient_id == wound.patient_id,
+        Scan.wound_id == wound.id,
+    ).update({Scan.wound_id: None}, synchronize_session=False)
+    wound.is_active = False
+    db.commit()
+
+
 @router.post("/wounds/{wound_id}/scans/{scan_id}")
 def link_scan_to_wound(
     wound_id: str,
@@ -470,6 +492,32 @@ def link_scan_to_wound(
         "assessed_at": as_utc_iso(scan.assessed_at),
         "assessment_date": as_utc_iso(effective_assessment_datetime(scan)),
     }
+
+
+@router.delete(
+    "/wounds/{wound_id}/scans/{scan_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def unassign_scan_from_wound(
+    wound_id: str,
+    scan_id: str,
+    current_doctor: Doctor = Depends(get_current_doctor), db: Session = Depends(get_db),
+):
+    """Remove a scan from a wound track without deleting the scan or its results."""
+    wound = _get_wound_or_404(db, wound_id, current_doctor.id)
+    scan = owned_scans(db, current_doctor.id).filter(Scan.id == scan_id).first()
+    if not scan:
+        raise HTTPException(status_code=404, detail="Scan not found")
+    if scan.patient_id != wound.patient_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Scan does not belong to the same patient as this wound",
+        )
+    if scan.wound_id != wound.id:
+        raise HTTPException(status_code=404, detail="Scan is not assigned to this wound")
+
+    scan.wound_id = None
+    db.commit()
 
 
 @router.get("/wounds/{wound_id}/assessments")

@@ -81,6 +81,27 @@ test('trend card provides separate numeric axes, dates and accessible values', (
   assert.doesNotMatch(markup, /class="delta negative"/)
 })
 
+test('comparison selectors live in the context panel without the visit-circle timeline', () => {
+  const { ReviewContent } = loadComponent(resolve(srcRoot, 'app/longitudinal/ReviewContent.js'))
+  const scans = [
+    { id: 'a', created_at: '2026-12-01T00:00:00Z' },
+    { id: 'b', created_at: '2026-12-11T00:00:00Z' },
+  ]
+  const markup = renderToStaticMarkup(createElement(ReviewContent, { patient: { id: 'p' }, scans }))
+  const contextStart = markup.indexOf('class="comparisonContext"')
+  const selectorsStart = markup.indexOf('class="scan-selectors contextSelectors"')
+  const contextEnd = markup.indexOf('</section>', contextStart)
+
+  assert.notEqual(contextStart, -1)
+  assert.ok(selectorsStart > contextStart && selectorsStart < contextEnd)
+  assert.doesNotMatch(markup, /timeline-node|timeline-track/)
+  assert.match(markup, /aria-label="Baseline scan"[^>]*list="baseline-scan-options"/)
+  assert.match(markup, /aria-label="Current scan"[^>]*list="current-scan-options"/)
+  assert.match(markup, /<datalist id="baseline-scan-options">/)
+  assert.match(markup, /<datalist id="current-scan-options">/)
+  assert.doesNotMatch(markup, /<select aria-label="(?:Baseline|Current) scan"/)
+})
+
 test('clinic branding is configurable in navbar and dashboard without using cached clinic text', () => {
   process.env.NEXT_PUBLIC_CLINIC_NAME = 'Test Community Clinic'
   modules.clear()
@@ -101,6 +122,14 @@ test('longitudinal opens the scan-comparison screen while keeping wound manageme
   assert.match(markup, /Refresh/)
   assert.doesNotMatch(markup, /Preview sample data|Maria Santos|PT-001|WS-00/)
   assert.doesNotMatch(markup, /<h1[^>]*>Wound progress<\/h1>/)
+})
+
+test('longitudinal patient selector is searchable with autocomplete suggestions', () => {
+  const Page = loadComponent(resolve(srcRoot, 'app/longitudinal/page.tsx')).default
+  const markup = renderToStaticMarkup(createElement(Page))
+  assert.match(markup, /aria-label="Patient"[^>]*list="patient-search-options"/)
+  assert.match(markup, /<datalist id="patient-search-options">/)
+  assert.doesNotMatch(markup, /<select[^>]*aria-label="Patient"/)
 })
 
 test('saved demo measurements cannot populate the real comparison table or graph', () => {

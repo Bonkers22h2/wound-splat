@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.database import Base, get_db  # noqa: E402
 from app.models.db import (  # noqa: E402
     Doctor,
+    DoctorObservation,
     Measurement,
     Patient,
     PatientOwnership,
@@ -199,6 +200,11 @@ def _seed_patient_and_wound(session):
         status=ScanStatus.RENDERED, created_at=t0 + timedelta(days=20),
         scale_cm_per_unit=1.0,
     )
+    s_failed_unassigned = Scan(
+        id="scan-failed-unassigned", patient_id="pat-1", wound_id=None,
+        video_filename="failed.mp4", video_path="/secret/failed.mp4",
+        status=ScanStatus.FAILED, created_at=t0 + timedelta(days=21),
+    )
     # Scan belonging to a different patient/wound (for isolation checks)
     s_other = Scan(
         id="scan-other", patient_id="pat-2", wound_id="wound-2",
@@ -226,7 +232,10 @@ def _seed_patient_and_wound(session):
         overlay_path="/secret/overlays/s2.png",
     )
 
-    session.add_all([p1, p2, w1, w2, s1, s2, s3, s4, s_unassigned, s_other, m1, m2, m3, m_other, tr1, tr2])
+    session.add_all([
+        p1, p2, w1, w2, s1, s2, s3, s4, s_unassigned, s_failed_unassigned,
+        s_other, m1, m2, m3, m_other, tr1, tr2,
+    ])
     session.commit()
 
 
@@ -237,7 +246,9 @@ def _seed_patient_and_wound(session):
         ("POST", "/longitudinal/patients/pat-1/wounds"),
         ("GET", "/longitudinal/wounds/wound-1"),
         ("PATCH", "/longitudinal/wounds/wound-1"),
+        ("DELETE", "/longitudinal/wounds/wound-1"),
         ("POST", "/longitudinal/wounds/wound-1/scans/scan-legacy"),
+        ("DELETE", "/longitudinal/wounds/wound-1/scans/scan-1"),
         ("GET", "/longitudinal/wounds/wound-1/assessments"),
         ("GET", "/longitudinal/wounds/wound-1/summary"),
         ("GET", "/longitudinal/wounds/wound-1/compare"),
@@ -279,10 +290,15 @@ def test_wound_crud_whitespace_validation_and_unassigned_scans(env):
     body = listed.json()
     assert len(body["wounds"]) == 2
     assert [s["scan_id"] for s in body["unassigned_scans"]] == ["scan-legacy"]
+    assert all(s["status"] != "failed" for s in body["unassigned_scans"])
 
     # Update wound metadata
-    patched = client.patch(f"/longitudinal/wounds/{wound['id']}", json={"is_active": False})
+    patched = client.patch(
+        f"/longitudinal/wounds/{wound['id']}",
+        json={"label": "Updated heel ulcer", "is_active": False},
+    )
     assert patched.status_code == 200
+    assert patched.json()["label"] == "Updated heel ulcer"
     assert patched.json()["is_active"] is False
 
 
@@ -304,6 +320,66 @@ def test_link_scan_enforces_same_patient_isolation(env):
     assert ok.status_code == 200
     assert ok.json()["wound_id"] == "wound-1"
     assert ok.json()["assessed_at"].endswith("+00:00")
+
+
+def test_unassign_scan_preserves_scan_and_measurements(env):
+    client, session = env
+    _seed_patient_and_wound(session)
+    _login(client)
+
+    response = client.delete("/longitudinal/wounds/wound-1/scans/scan-1")
+    assert response.status_code == 204
+    session.expire_all()
+    scan = session.query(Scan).filter_by(id="scan-1").one()
+    assert scan.wound_id is None
+    assert session.query(Measurement).filter_by(scan_id="scan-1").one().volume_cm3 == 6.48
+
+    patient_wounds = client.get("/longitudinal/patients/pat-1/wounds").json()
+    assert [item["scan_id"] for item in patient_wounds["unassigned_scans"]] == [
+        "scan-1",
+        "scan-legacy",
+    ]
+    assert [item["scan_id"] for item in client.get(
+        "/longitudinal/wounds/wound-1/assessments"
+    ).json()["assessments"]] == ["scan-2", "scan-3", "scan-4"]
+
+    wrong_track = client.delete("/longitudinal/wounds/wound-1/scans/scan-other")
+    assert wrong_track.status_code == 400
+    already_unassigned = client.delete("/longitudinal/wounds/wound-1/scans/scan-1")
+    assert already_unassigned.status_code == 404
+
+
+def test_delete_wound_hides_track_and_preserves_scans_and_observations(env):
+    client, session = env
+    _seed_patient_and_wound(session)
+    _login(client)
+    observation = DoctorObservation(
+        id="obs-1",
+        wound_id="wound-1",
+        scan_id="scan-1",
+        doctor_id="doc-1",
+        observation_text="Keep this note with the archived track.",
+    )
+    session.add(observation)
+    session.commit()
+
+    response = client.delete("/longitudinal/wounds/wound-1")
+    assert response.status_code == 204
+    session.expire_all()
+
+    wound = session.query(Wound).filter_by(id="wound-1").one()
+    assert wound.is_active is False
+    assert session.query(Scan).filter_by(wound_id="wound-1").count() == 0
+    assert session.query(Scan).filter_by(patient_id="pat-1", wound_id=None).count() == 6
+    assert session.query(Measurement).filter_by(scan_id="scan-1").one().volume_cm3 == 6.48
+    assert session.query(DoctorObservation).filter_by(id="obs-1").one().observation_text == (
+        "Keep this note with the archived track."
+    )
+
+    listed = client.get("/longitudinal/patients/pat-1/wounds").json()
+    assert [wound["id"] for wound in listed["wounds"]] == []
+    assert len(listed["unassigned_scans"]) == 4
+    assert all(scan["status"] != "failed" for scan in listed["unassigned_scans"])
 
 
 def test_assessments_summary_compare_tissue_charts_and_privacy(env):

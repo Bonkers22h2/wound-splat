@@ -219,6 +219,18 @@ export default function useLongitudinal() {
     await longitudinalApi.linkScan(data.selectedWoundId, scanId)
     refresh()
   }
+  const updateWound = async (label: string) => {
+    await longitudinalApi.updateWound(data.selectedWoundId, { label })
+    refresh()
+  }
+  const deleteWound = async () => {
+    await longitudinalApi.deleteWound(data.selectedWoundId)
+    selectWound('')
+  }
+  const unassignScan = async (scanId: string) => {
+    await longitudinalApi.unassignScan(data.selectedWoundId, scanId)
+    refresh()
+  }
   const addObservation = async (payload: Parameters<typeof longitudinalApi.createObservation>[1]) => {
     await longitudinalApi.createObservation(data.selectedWoundId, payload)
     refresh()
@@ -230,7 +242,8 @@ export default function useLongitudinal() {
   return { ...data, selectPatient, selectWound,
     loading: !current, loadError: current?.error || '',
     refresh, refreshResults, refreshTick,
-    createWound, linkScan, addObservation, updateObservation, handleAuthError,
+    createWound, linkScan, updateWound, deleteWound, unassignScan,
+    addObservation, updateObservation, handleAuthError,
     preferredScanId: params.get('scan') || '',
   }
 }
