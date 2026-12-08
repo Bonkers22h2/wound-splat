@@ -2,11 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   devIndicators: false,
-  // Next.js blocks cross-origin requests to dev-only assets by default, which
-  // breaks the dev server when the app is reached through a remote proxy domain
-  // (e.g. a cloud GPU pod on *.proxy.runpod.net). Whitelist that here; dev-only,
-  // no effect on production builds.
-  allowedDevOrigins: ['*.proxy.runpod.net'],
+  // Next.js blocks cross-origin requests to dev-only assets by default. Allow
+  // the remote proxy and this computer's LAN address for phone testing.
+  allowedDevOrigins: ['*.proxy.runpod.net', '192.168.1.130'],
   experimental: {
     // Proxied requests (the /api rewrite below) buffer the body with a 10MB
     // default cap, which truncated wound-video uploads and reset the socket.
