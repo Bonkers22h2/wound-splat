@@ -17,6 +17,10 @@ source venv/bin/activate
 export COLMAP_SIFT_MATCH_GPU=0                    # headless COLMAP: force CPU SIFT matching
 export QT_QPA_PLATFORM=offscreen                  # headless COLMAP: no display for its Qt CLI
 export TRAIN_RESOLUTION="${TRAIN_RESOLUTION:-2}"  # 1 = full resolution on a big GPU
+if ! python -m alembic upgrade head; then
+  echo "Database migration failed; backend was not restarted." >&2
+  exit 1
+fi
 pkill -f uvicorn 2>/dev/null; sleep 2
 nohup uvicorn main:app --host 0.0.0.0 --port 8000 > /workspace/backend.log 2>&1 &
 

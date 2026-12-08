@@ -24,6 +24,8 @@ from app.services.tissue_service import (
     validate_box,
 )
 
+from app.services.tissue_runs import claim_run, complete_run, fail_run
+
 router = APIRouter()
 
 
@@ -69,20 +71,32 @@ def analyse_tissue(scan_id: str, box: BoxRequest, db: Session = Depends(get_db),
             detail=f"Scan is {scan.status.value}; frames are only available "
                    "once the scan has finished",
         )
-
+    run = claim_run(db, scan_id)
+    if run is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Tissue analysis is already in progress for this scan",
+        )
     frames_dir = os.path.join(GAUSSIAN_SPLATTING_DIR, "data", f"scan_{scan_id}", "input")
     if not os.path.isdir(frames_dir):
         raise HTTPException(status_code=404, detail="No frames found for this scan")
-    outdir = os.path.join(OUTPUT_DIR, f"scan_{scan_id}", "tissue")
+    outdir = os.path.join(
+        OUTPUT_DIR,
+        f"scan_{scan_id}",
+        "tissue",
+        run.run_id,
+    )
 
     try:
         result = analyse(frames_dir, (box.left, box.top, box.right, box.bottom), outdir)
     except TissueError as exc:
         # The box was already validated above, so anything failing here is a
         # problem on our side: a missing checkpoint, a crash, a timeout.
+        fail_run(db, run, str(exc))
         raise HTTPException(status_code=500, detail=str(exc)) from None
 
     percentages = result.get("percentages") or {}
+    model = result.get("model") or {}
     stored = db.query(TissueResult).filter(TissueResult.scan_id == scan_id).first()
     if stored is None:
         stored = TissueResult(scan_id=scan_id)
@@ -97,7 +111,10 @@ def analyse_tissue(scan_id: str, box: BoxRequest, db: Session = Depends(get_db),
     stored.granulation_percent = percentages.get("granulation")
     stored.callus_percent = percentages.get("callus")
     stored.overlay_path = result.get("overlay")
-    db.commit()
+    stored.model_checkpoint_filename = model.get("checkpoint_filename")
+    stored.model_checkpoint_sha256 = model.get("checkpoint_sha256")
+    stored.model_contract_version = model.get("contract_version")
+    complete_run(db, run)
     db.refresh(stored)
 
     # Rebuild the PDF so it carries the tissue section. Deliberately not

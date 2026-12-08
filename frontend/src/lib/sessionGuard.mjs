@@ -57,3 +57,7 @@ export function watchSession(browser, readSession, onState) {
 export function retainClinicalData(data, error) {
   return [401, 403, 404].includes(error.status) ? null : data
 }
+
+export function shouldRedirectAuthenticatedLogin(phase, loggedOut) {
+  return phase === 'ready' && !loggedOut
+}

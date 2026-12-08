@@ -111,11 +111,17 @@ export interface ObservationRecord {
   id: string
   wound_id: string
   scan_id: string | null
+  scan_ids: string[]
+  observation_type: 'individual_scan' | 'assessment_period' | 'general'
+  start_date: string | null
+  end_date: string | null
   doctor_id: string
   doctor_name: string | null
+  can_edit?: boolean
   observation_text: string
   observed_at: string
   created_at: string
+  revisions: { id: string; observation_text: string; revised_at: string; doctor_name: string | null }[]
 }
 
 export function formatShortDate(iso: string | null | undefined) {
@@ -213,14 +219,18 @@ export default function useLongitudinal() {
     await longitudinalApi.linkScan(data.selectedWoundId, scanId)
     refresh()
   }
-  const addObservation = async (observationText: string, scanId: string | null) => {
-    await longitudinalApi.createObservation(data.selectedWoundId, { observationText, scanId })
+  const addObservation = async (payload: Parameters<typeof longitudinalApi.createObservation>[1]) => {
+    await longitudinalApi.createObservation(data.selectedWoundId, payload)
+    refresh()
+  }
+  const updateObservation = async (observationId: string, observationText: string) => {
+    await longitudinalApi.updateObservation(data.selectedWoundId, observationId, observationText)
     refresh()
   }
   return { ...data, selectPatient, selectWound,
     loading: !current, loadError: current?.error || '',
     refresh, refreshResults, refreshTick,
-    createWound, linkScan, addObservation, handleAuthError,
+    createWound, linkScan, addObservation, updateObservation, handleAuthError,
     preferredScanId: params.get('scan') || '',
   }
 }

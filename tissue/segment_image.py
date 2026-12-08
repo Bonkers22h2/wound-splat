@@ -32,6 +32,7 @@ from tissue.lib.inference import (
     tissue_percentages,
 )
 from tissue.lib.model import build_model
+from tissue.lib.traceability import checkpoint_trace
 
 DEFAULT_CHECKPOINT = CONFIGS.parent / "checkpoints" / "tissue_custom_80_20.pt"
 
@@ -98,6 +99,7 @@ def main():
         "no_wound_detected": percentages is None,
         "overlay": str(overlay_path),
         "device": device,
+        "model": checkpoint_trace(args.checkpoint),
     }
     print(json.dumps(summary, indent=2))
     return 0
