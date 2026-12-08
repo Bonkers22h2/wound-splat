@@ -16,6 +16,13 @@ def generate_scan_report(scan_id: str, **report_kwargs) -> bool:
         report_kwargs.setdefault('measurement_mode', saved_measurement_metadata(
             report_kwargs.get('output_dir'))['measurement_mode'])
         generate_report(scan_id=scan_id, **report_kwargs)
+
+        doctor_report_kwargs = {
+            **report_kwargs,
+            "pdf_filename": "doctor_report.pdf",
+            "clinician_report": True,
+        }
+        generate_report(scan_id=scan_id, **doctor_report_kwargs)
         return True
     except Exception as exc:
         print(f"[{scan_id}] Report generation failed (non-critical): {exc}")
@@ -50,6 +57,11 @@ def rebuild_report_with_tissue(scan, tissue_result) -> bool:
             "point_count": "N/A",
         },
         registration_rate=scan.registration_rate,
+        assessment_date=scan.assessed_at or scan.created_at,
+        wound_label=scan.wound.label if scan.wound else None,
+        wound_location=(
+            scan.wound.anatomical_location if scan.wound else None
+        ),
         # Carried through on the rebuild too, so a report regenerated after
         # tissue analysis does not quietly regain size-dependent notes that the
         # original correctly withheld.
@@ -61,5 +73,12 @@ def rebuild_report_with_tissue(scan, tissue_result) -> bool:
             "no_wound_detected": tissue_result.no_wound_detected,
             "wound_fraction_of_box": tissue_result.wound_fraction_of_box,
             "frame_filename": tissue_result.frame_filename,
+            "box_left": tissue_result.box_left,
+            "box_top": tissue_result.box_top,
+            "box_right": tissue_result.box_right,
+            "box_bottom": tissue_result.box_bottom,
+            "model_checkpoint_filename": tissue_result.model_checkpoint_filename,
+            "model_checkpoint_sha256": tissue_result.model_checkpoint_sha256,
+            "model_contract_version": tissue_result.model_contract_version,
         },
     )
