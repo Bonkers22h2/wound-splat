@@ -8,6 +8,7 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image, HRFlowable
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 
+
 # Brand colors
 TEAL = colors.HexColor('#0F6E56')
 TEAL_LIGHT = colors.HexColor('#E1F5EE')
@@ -22,23 +23,62 @@ GRAY = colors.HexColor('#6b7280')
 LIGHT_GRAY = colors.HexColor('#f9fafb')
 BORDER = colors.HexColor('#e5e7eb')
 
-def tissue_flowables(tissue):
-    """Build the tissue-type section, or nothing at all when there is none.
+def tissue_traceability_flowables(tissue):
+    box_values = (
+        tissue.get("box_left"),
+        tissue.get("box_top"),
+        tissue.get("box_right"),
+        tissue.get("box_bottom"),
+    )
+    box = ", ".join(
+        "N/A" if value is None else str(value)
+        for value in box_values
+    )
+    rows = [
+        ["Analyzed frame", tissue.get("frame_filename") or "Not recorded"],
+        ["Selected box (L, T, R, B)", box],
+        ["Model checkpoint", tissue.get("model_checkpoint_filename") or "Not recorded"],
+        ["Checkpoint SHA-256", tissue.get("model_checkpoint_sha256") or "Not recorded"],
+        ["Model contract version", tissue.get("model_contract_version") or "Not recorded"],
+    ]
+    table = Table(rows, colWidths=[6*cm, 11.5*cm])
+    table.setStyle(TableStyle([
+        ('FONTSIZE', (0, 0), (-1, -1), 8),
+        ('TEXTCOLOR', (0, 0), (0, -1), GRAY),
+        ('FONTNAME', (1, 0), (1, -1), 'Helvetica-Bold'),
+        ('ROWBACKGROUNDS', (0, 0), (-1, -1), [colors.white, LIGHT_GRAY]),
+        ('PADDING', (0, 0), (-1, -1), 5),
+        ('GRID', (0, 0), (-1, -1), 0.5, BORDER),
+    ]))
+    return [
+        Spacer(1, 0.2*cm),
+        Paragraph(
+            '<font color="#0F6E56"><b>TISSUE MODEL TRACEABILITY</b></font>',
+            ParagraphStyle('traceability_title', fontSize=9, spaceAfter=4),
+        ),
+        table,
+    ]
 
-    Tissue analysis is optional and user-triggered — it needs someone to draw
-    a box round the wound — so most reports have no tissue data and simply
-    omit this section rather than showing blanks or zeroes.
-    """
+
+def tissue_flowables(tissue, clinician_report=False):
+    """Build the tissue section, with traceability details for clinician reports."""
     if not tissue:
         return []
 
     styles = getSampleStyleSheet()
-    body = ParagraphStyle('tissue_body', parent=styles['Normal'],
-                          fontSize=8.5, textColor=GRAY, leading=11)
+    body = ParagraphStyle(
+        'tissue_body',
+        parent=styles['Normal'],
+        fontSize=8.5,
+        textColor=GRAY,
+        leading=11,
+    )
     flowables = [
         Spacer(1, 0.3*cm),
-        Paragraph('<font color="#0F6E56"><b>WOUND TISSUE COMPOSITION</b></font>',
-                  ParagraphStyle('tissue_title', fontSize=10, spaceAfter=4)),
+        Paragraph(
+            '<font color="#0F6E56"><b>WOUND TISSUE COMPOSITION</b></font>',
+            ParagraphStyle('tissue_title', fontSize=10, spaceAfter=4),
+        ),
         HRFlowable(width="100%", thickness=1.5, color=TEAL),
         Spacer(1, 0.2*cm),
     ]
@@ -48,7 +88,11 @@ def tissue_flowables(tissue):
         flowables.append(Paragraph(
             "<b>No wound tissue was detected in the selected area.</b> Less than "
             "1% of the selection was identified as wound, so no percentages are "
-            f"reported. Analysed frame: {frame}.", body))
+            f"reported. Analysed frame: {frame}.",
+            body,
+        ))
+        if clinician_report:
+            flowables.extend(tissue_traceability_flowables(tissue))
         return flowables
 
     rows = [
@@ -80,14 +124,20 @@ def tissue_flowables(tissue):
     share_note = (
         f" Of the selected area, {wound_share * 100:.0f}% was identified as wound "
         "tissue; unlike the percentages above, that figure does depend on how the "
-        "area was drawn." if wound_share is not None else ""
+        "area was drawn."
+        if wound_share is not None else ""
     )
     flowables.append(Paragraph(
         "The three values are shares of the wound itself and total 100%, so they "
         "do not change with the size of the selected area." + share_note +
         f" Analysed frame: {frame}. Tissue types are estimated by a model trained "
         "on the DFUTissue dataset and are indicative, not a clinical diagnosis.",
-        body))
+        body,
+    ))
+
+    if clinician_report:
+        flowables.extend(tissue_traceability_flowables(tissue))
+
     return flowables
 
 
@@ -216,9 +266,12 @@ def get_recommendation(surface_area, volume, max_depth, scale_calibrated=True,
 def generate_report(scan_id, patient_name, patient_code, video_filename,
                     output_dir, measurements, template_dir=None, registration_rate=None,
                     render_iteration=15000, tissue=None, scale_calibrated=True,
-                    measurement_mode='geometry'):
+                    measurement_mode='geometry', pdf_filename='report.pdf',
+                    clinician_report=False, assessment_date=None, wound_label=None,
+                    wound_location=None):
+
     # build the full pdf report for a scan and save it to the output folder
-    pdf_path = os.path.join(output_dir, "report.pdf")
+    pdf_path = os.path.join(output_dir, pdf_filename)
     doc = SimpleDocTemplate(pdf_path, pagesize=A4,
                             rightMargin=1.8*cm, leftMargin=1.8*cm,
                             topMargin=1.5*cm, bottomMargin=1.5*cm)
@@ -227,9 +280,17 @@ def generate_report(scan_id, patient_name, patient_code, video_filename,
     story = []
 
     # ── HEADER ──────────────────────────────────────────────────────
+    report_title = (
+        "Clinician Technical Report"
+        if clinician_report
+        else "3D Wound Assessment Report"
+    )
     header_data = [[
-        Paragraph('<font color="white"><b>⚕ Wound-Splat</b></font><br/>'
-                  '<font color="#9FE1CB" size="9">3D Wound Assessment Report</font>', styles['Normal']),
+        Paragraph(
+            '<font color="white"><b>⚕ Wound-Splat</b></font><br/>'
+            f'<font color="#9FE1CB" size="9">{report_title}</font>',
+            styles['Normal'],
+        ),
         Paragraph(f'<font color="white" size="9">Report generated<br/>'
                   f'<b>{datetime.now().strftime("%B %d, %Y")}</b><br/>'
                   f'Scan: {scan_id[:8]}...</font>', ParagraphStyle('r', alignment=TA_RIGHT))
@@ -254,11 +315,25 @@ def generate_report(scan_id, patient_name, patient_code, video_filename,
 
     # ── PATIENT INFO ─────────────────────────────────────────────────
     section_title("Patient Information")
-    info_data = [
-        ['Patient Name', patient_name, 'Patient Code', patient_code],
-        ['Assessment Date', datetime.now().strftime("%B %d, %Y"), 'Video File', video_filename],
-        ['Reconstruction', '3D Gaussian Splatting', 'Status', 'Completed'],
-    ]
+    if clinician_report:
+        assessment_date_display = (
+            assessment_date.strftime("%B %d, %Y")
+            if assessment_date else "Not recorded"
+        )
+        info_data = [
+            ['Patient Name', patient_name, 'Patient Code', patient_code],
+            ['Wound', wound_label or 'Not linked',
+             'Anatomical Site', wound_location or 'Not recorded'],
+            ['Assessment Date', assessment_date_display, 'Video File', video_filename],
+            ['Reconstruction', '3D Gaussian Splatting', 'Status', 'Completed'],
+        ]
+    else:
+        info_data = [
+            ['Patient Name', patient_name, 'Patient Code', patient_code],
+            ['Assessment Date', datetime.now().strftime("%B %d, %Y"),
+             'Video File', video_filename],
+            ['Reconstruction', '3D Gaussian Splatting', 'Status', 'Completed'],
+        ]
     info_table = Table(info_data, colWidths=[4*cm, 6*cm, 3.5*cm, 4*cm])
     info_table.setStyle(TableStyle([
         ('FONTSIZE', (0,0), (-1,-1), 9),
@@ -273,7 +348,9 @@ def generate_report(scan_id, patient_name, patient_code, video_filename,
     story.append(info_table)
 
     # ── MEASUREMENTS ─────────────────────────────────────────────────
-    section_title("Wound Measurements")
+    section_title(
+        "Geometric Assessment" if clinician_report else "Wound Measurements"
+    )
     surface_area = measurements.get("surface_area_cm2")
     volume = measurements.get("volume_cm3")
     max_depth = measurements.get("max_depth_mm")
@@ -313,7 +390,12 @@ def generate_report(scan_id, patient_name, patient_code, video_filename,
     accuracy_display = f'{registration_rate:.1f}%' if registration_rate is not None else 'N/A'
     secondary_data = [
         ['Wound Width', f'{metric(width)} cm', 'Wound Height', f'{metric(height)} cm'],
-        ['Reconstruction Quality', accuracy_display, 'Points Reconstructed', measurements.get("point_count", "N/A")],
+        [
+            'Frame Registration Rate' if clinician_report else 'Reconstruction Quality',
+            accuracy_display,
+            'Points Reconstructed',
+            measurements.get("point_count", "N/A"),
+        ],
     ]
     sec_table = Table(secondary_data, colWidths=[4*cm, 4*cm, 4*cm, 5.5*cm])
     sec_table.setStyle(TableStyle([
@@ -327,11 +409,33 @@ def generate_report(scan_id, patient_name, patient_code, video_filename,
         ('GRID', (0,0), (-1,-1), 0.5, BORDER),
     ]))
     story.append(sec_table)
+    if clinician_report:
+        section_title("Measurement Quality and Provenance")
+        quality_data = [
+            ["Scale Calibration", "Calibrated" if scale_calibrated else "Not calibrated"],
+            ["Measurement Method", measurement_mode],
+        ]
+        quality_table = Table(quality_data, colWidths=[6*cm, 11.5*cm])
+        quality_table.setStyle(TableStyle([
+            ('FONTSIZE', (0, 0), (-1, -1), 9),
+            ('TEXTCOLOR', (0, 0), (0, -1), GRAY),
+            ('FONTNAME', (1, 0), (1, -1), 'Helvetica-Bold'),
+            ('ROWBACKGROUNDS', (0, 0), (-1, -1), [colors.white, LIGHT_GRAY]),
+            ('PADDING', (0, 0), (-1, -1), 6),
+            ('GRID', (0, 0), (-1, -1), 0.5, BORDER),
+        ]))
+        story.append(quality_table)
+        story.append(Spacer(1, 0.1*cm))
+        story.append(Paragraph(
+            "Frame registration rate is the proportion of video frames used in "
+            "the 3D reconstruction; it is not a measure of dimensional accuracy.",
+            ParagraphStyle('quality_note', fontSize=8, textColor=GRAY, leading=11),
+        ))
 
     # ── TISSUE COMPOSITION ───────────────────────────────────────────
     # Empty unless the scan has been through tissue analysis, which is a
     # separate user-triggered step after the pipeline finishes.
-    story.extend(tissue_flowables(tissue))
+    story.extend(tissue_flowables(tissue, clinician_report=clinician_report))
 
     # ── RENDER IMAGES ────────────────────────────────────────────────
     renders_base = os.path.join(output_dir, "train")
@@ -377,51 +481,6 @@ def generate_report(scan_id, patient_name, patient_code, video_filename,
     story.append(Spacer(1, 0.2*cm))
     story.append(Paragraph(assessment, ParagraphStyle('a', fontSize=9, leading=14,
                                                        textColor=colors.HexColor('#374151'))))
-
-    # ── RECOMMENDATIONS ──────────────────────────────────────────────
-    section_title("Recommendations")
-    for title, body in recs:
-        rec_data = [[
-            Paragraph(f'<b>{title}</b><br/><font size="8" color="#78350f">{body}</font>',
-                     ParagraphStyle('rec', fontSize=9, leading=13,
-                                   textColor=colors.HexColor('#92400e')))
-        ]]
-        rec_table = Table(rec_data, colWidths=[17.5*cm])
-        rec_table.setStyle(TableStyle([
-            ('BACKGROUND', (0,0), (-1,-1), AMBER_LIGHT),
-            ('PADDING', (0,0), (-1,-1), 10),
-            ('BOX', (0,0), (-1,-1), 0.5, AMBER),
-            ('LEFTPADDING', (0,0), (-1,-1), 12),
-        ]))
-        story.append(rec_table)
-        story.append(Spacer(1, 0.15*cm))
-
-    # ── DISCLAIMER ───────────────────────────────────────────────────
-    story.append(Spacer(1, 0.3*cm))
-    story.append(HRFlowable(width="100%", thickness=0.5, color=BORDER))
-    story.append(Spacer(1, 0.2*cm))
-    accuracy_note = (
-        f"Reconstruction quality for this scan was {registration_rate:.1f}% "
-        "(based on the proportion of video frames successfully used in 3D reconstruction). "
-        if registration_rate is not None else
-        "Reconstruction quality for this scan could not be determined. "
-    )
-    disclaimer = (
-        "<b>Disclaimer:</b> This report is generated automatically by the Wound-Splat 3D reconstruction system "
-        "for monitoring purposes only. It is not a substitute for professional clinical diagnosis or treatment. "
-        f"All measurements are estimates based on 3D Gaussian Splatting reconstruction. {accuracy_note}"
-        "Please consult a qualified healthcare provider for clinical decisions."
-    )
-    story.append(Paragraph(disclaimer, ParagraphStyle('d', fontSize=8, textColor=GRAY, leading=12)))
-    story.append(Spacer(1, 0.2*cm))
-    story.append(Paragraph(
-        "Wound-Splat v1.0 — GPU-Accelerated 3D Wound Monitoring System — Technological Institute of the Philippines",
-        ParagraphStyle('f', fontSize=8, textColor=GRAY, alignment=TA_CENTER)
-    ))
-
-    doc.build(story)
-    print(f"Report generated: {pdf_path}")
-    return pdf_path
 
 
 if __name__ == "__main__":

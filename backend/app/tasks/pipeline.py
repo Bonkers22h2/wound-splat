@@ -109,7 +109,13 @@ def process_wound_video(self, scan_id: str):
             video_filename=scan.video_filename,
             output_dir=str(output_dir),
             measurements={**measurements, "point_count": "N/A"},
-            render_iteration=TRAIN_ITERATIONS
+            render_iteration=TRAIN_ITERATIONS,
+            scale_calibrated=scan.scale_cm_per_unit is not None,
+            assessment_date=scan.assessed_at or scan.created_at,
+            wound_label=scan.wound.label if scan.wound else None,
+            wound_location=(
+                scan.wound.anatomical_location if scan.wound else None
+            ),
         )
         if report_ok:
             print(f"[{scan_id}] Report generated successfully.")
