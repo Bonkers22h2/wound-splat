@@ -4,6 +4,7 @@ import {
   watchSession,
   notifySessionChange,
   retainClinicalData,
+  isPatientPortalRoute,
   shouldRedirectAuthenticatedLogin,
 } from './sessionGuard.mjs'
 
@@ -98,4 +99,12 @@ test('only an authenticated user who did not just log out is redirected from log
   assert.equal(shouldRedirectAuthenticatedLogin('ready', true), false)
   assert.equal(shouldRedirectAuthenticatedLogin('checking', false), false)
   assert.equal(shouldRedirectAuthenticatedLogin('signed-out', false), false)
+})
+
+test('patient portal and patient-scoped viewers do not require a clinician session', () => {
+  assert.equal(isPatientPortalRoute('/patient', null), true)
+  assert.equal(isPatientPortalRoute('/viewer/scan-1', '/patient?tab=history'), true)
+  assert.equal(isPatientPortalRoute('/viewer/scan-1', '/dashboard'), false)
+  assert.equal(isPatientPortalRoute('/viewer/scan-1', '//patient'), false)
+  assert.equal(isPatientPortalRoute('/dashboard', '/patient'), false)
 })

@@ -8,7 +8,7 @@ app = FastAPI(title="Wound-Splat API", version="1.0.0")
 @app.middleware("http")
 async def private_clinical_responses(request, call_next):
     response = await call_next(request)
-    if request.url.path.split("/")[1] in {"patients", "scans", "reports", "auth", "longitudinal"}:
+    if request.url.path.split("/")[1] in {"patients", "scans", "reports", "auth", "longitudinal", "patient-portal"}:
         # Applies to errors and FileResponse as well as JSON: an account switch
         # must reauthorize downloads instead of reusing another doctor's cache.
         response.headers["Cache-Control"] = "private, no-store"
@@ -23,7 +23,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-from app.routes import auth, longitudinal, scans, patients, reports, tissue
+from app.routes import auth, longitudinal, scans, patients, patient_portal, reports, tissue
 app.include_router(
     patients.router,
     prefix="/patients",
@@ -60,6 +60,7 @@ app.include_router(
 )
 
 app.include_router(auth.router, prefix="/auth", tags=["auth"])
+app.include_router(patient_portal.router, prefix="/patient-portal", tags=["patient-portal"])
 
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)

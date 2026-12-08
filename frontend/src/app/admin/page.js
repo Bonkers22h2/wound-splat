@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Navbar from '../components/Navbar'
@@ -62,6 +62,90 @@ export default function AdminPage() {
   const [selectedPatient, setSelectedPatient] = useState(null)
   const [queuePage, setQueuePage] = useState(1)
   const [patientPage, setPatientPage] = useState(1)
+  const [portalCodePatient, setPortalCodePatient] = useState(null)
+  const [portalCode, setPortalCode] = useState(null)
+  const [portalCodeLoading, setPortalCodeLoading] = useState(false)
+  const [portalCodeCopied, setPortalCodeCopied] = useState(false)
+  const [portalCodeMessage, setPortalCodeMessage] = useState('')
+  const [portalCodeError, setPortalCodeError] = useState('')
+  const portalCodeTriggerRef = useRef(null)
+  const portalCodeCloseRef = useRef(null)
+
+  const generatePortalCode = async patient => {
+    if (!portalCodePatient && typeof document !== 'undefined') {
+      portalCodeTriggerRef.current = document.activeElement
+    }
+    setPortalCodePatient(patient)
+    setPortalCode(null)
+    setPortalCodeCopied(false)
+    setPortalCodeMessage('')
+    setPortalCodeError('')
+    setPortalCodeLoading(true)
+    try {
+      const generated = await patientApi.generatePortalCode(patient.id)
+      setPortalCode(generated)
+      setRefreshTick(t => t + 1)
+    } catch (err) {
+      if (err?.status === 401) {
+        clearSession()
+        router.replace('/login?reason=expired&next=/admin')
+        return
+      }
+      setPortalCodeError(err?.message || 'Could not generate an access code.')
+    } finally {
+      setPortalCodeLoading(false)
+    }
+  }
+
+  const closePortalCode = () => {
+    setPortalCodePatient(null)
+    setPortalCode(null)
+    setPortalCodeCopied(false)
+    setPortalCodeMessage('')
+    setPortalCodeError('')
+  }
+
+  const copyPortalCode = async () => {
+    if (!portalCode?.code) return
+    try {
+      await navigator.clipboard.writeText(portalCode.code)
+      setPortalCodeCopied(true)
+      setPortalCodeError('')
+    } catch {
+      setPortalCodeError('Copy was unavailable. Select the code and copy it manually.')
+    }
+  }
+
+  const revokePortalCode = async () => {
+    if (!portalCodePatient) return
+    setPortalCodeLoading(true)
+    setPortalCodeError('')
+    try {
+      const result = await patientApi.revokePortalCode(portalCodePatient.id)
+      setPortalCode(null)
+      setPortalCodeMessage(result.revoked > 0
+        ? 'Unused access code revoked.'
+        : 'There was no unused code to revoke. A patient session that was already opened remains active until it expires.')
+      setPortalCodeCopied(false)
+    } catch (err) {
+      if (err?.status === 401) {
+        clearSession()
+        router.replace('/login?reason=expired&next=/admin')
+        return
+      }
+      setPortalCodeError(err?.message || 'Could not revoke the access code.')
+    } finally {
+      setPortalCodeLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (portalCodePatient) {
+      portalCodeCloseRef.current?.focus()
+    } else {
+      portalCodeTriggerRef.current?.focus?.()
+    }
+  }, [portalCodePatient])
 
   const createPatient = async () => {
     if (!newPatient.name.trim() || !newPatient.patient_code.trim()) return
@@ -155,6 +239,99 @@ export default function AdminPage() {
   return (
     <>
       <Navbar />
+      {portalCodePatient && (
+        <div
+          style={{
+            position: 'fixed', inset: 0, zIndex: 1000, display: 'grid', placeItems: 'center',
+            padding: '20px', background: 'rgba(10, 15, 13, 0.62)',
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="patient-access-code-title"
+            onKeyDown={event => {
+              if (event.key === 'Escape' && !portalCodeLoading) {
+                closePortalCode()
+                return
+              }
+              if (event.key === 'Tab') {
+                const focusable = [...event.currentTarget.querySelectorAll('button:not([disabled]), input:not([disabled]), a[href]')]
+                if (!focusable.length) {
+                  event.preventDefault()
+                  return
+                }
+                const first = focusable[0]
+                const last = focusable[focusable.length - 1]
+                if (event.shiftKey && document.activeElement === first) {
+                  event.preventDefault()
+                  last.focus()
+                } else if (!event.shiftKey && document.activeElement === last) {
+                  event.preventDefault()
+                  first.focus()
+                }
+              }
+            }}
+            className="card"
+            style={{ width: 'min(100%, 520px)', padding: '24px', boxShadow: '0 24px 80px rgba(0,0,0,.28)' }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: '16px' }}>
+              <div>
+                <div className="eyebrow">Patient access</div>
+                <h2 id="patient-access-code-title" className="card-title" style={{ fontSize: '20px', marginTop: '4px' }}>
+                  {portalCode ? 'Access code ready' : 'Create an access code'}
+                </h2>
+                <p className="helper" style={{ marginTop: '8px' }}>
+                  {portalCodePatient.name} can use this code to open their patient portal.
+                </p>
+                <Link href="/patient" target="_blank" rel="noreferrer" className="auth-inline-link">
+                  Open patient portal page
+                </Link>
+              </div>
+              <button ref={portalCodeCloseRef} type="button" className="btn btn-secondary" onClick={closePortalCode} disabled={portalCodeLoading} aria-label="Close access code dialog">
+                Close
+              </button>
+            </div>
+
+            {portalCodeLoading && <p role="status" className="helper" style={{ marginTop: '18px' }}>Working…</p>}
+            {portalCode && (
+              <>
+                <label className="label" htmlFor="generated-patient-code" style={{ marginTop: '20px' }}>One-time patient access code</label>
+                <input
+                  id="generated-patient-code"
+                  className="input mono-code"
+                  value={portalCode.code}
+                  readOnly
+                  onFocus={event => event.target.select()}
+                  style={{ marginTop: '8px', fontSize: '18px', letterSpacing: '1px' }}
+                />
+                <p className="helper" style={{ marginTop: '10px' }}>
+                  Expires {new Date(portalCode.expires_at).toLocaleString()}. It is used once to open a patient session.
+                </p>
+                <div className="notice notice-warning" style={{ marginTop: '12px' }}>
+                  Copy or send it now. Closing this window hides the code and it cannot be shown again. Closing does not invalidate it.
+                  Generating a replacement revokes this unused code.
+                </div>
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: '16px' }}>
+                  <button type="button" className="btn btn-primary" onClick={copyPortalCode}>
+                    {portalCodeCopied ? 'Copied' : 'Copy code'}
+                  </button>
+                  <button type="button" className="btn btn-secondary" onClick={revokePortalCode} disabled={portalCodeLoading}>
+                    Revoke unused code
+                  </button>
+                </div>
+              </>
+            )}
+            {portalCodeMessage && <p role="status" className="notice notice-success" style={{ marginTop: '12px' }}>{portalCodeMessage}</p>}
+            {portalCodeError && <p role="alert" className="notice notice-error" style={{ marginTop: '12px' }}>{portalCodeError}</p>}
+            {!portalCode && !portalCodeLoading && (
+              <button type="button" className="btn btn-primary" onClick={() => generatePortalCode(portalCodePatient)} style={{ marginTop: '16px' }}>
+                {portalCodeMessage ? 'Generate another code' : 'Try again'}
+              </button>
+            )}
+          </section>
+        </div>
+      )}
       <main className="page">
         <div className="page-container">
           <div className="page-header">
@@ -312,12 +489,12 @@ export default function AdminPage() {
 
           {tab === 'patients' && (
             <div className="card">
-              <div className="card-header">
+              <div className="card-header patient-records-header">
                 <h2 className="card-title">Patient records</h2>
-                <div className="dashboard-header-actions">
+                <div className="patient-records-controls">
                   <input
                     className="input"
-                    style={{ maxWidth: '260px', height: '38px' }}
+                    style={{ height: '38px' }}
                     value={query}
                     onChange={e => {
                       setQuery(e.target.value)
@@ -350,7 +527,7 @@ export default function AdminPage() {
                 <div className="table-wrap">
                   <table className="table">
                     <thead>
-                      <tr><th>Patient</th><th>Code</th><th>Registered</th><th>Status</th><th></th></tr>
+                      <tr><th>Patient</th><th>Code</th><th>Registered</th><th>Portal access code</th><th>Status</th><th></th></tr>
                     </thead>
                     <tbody>
                       {pagedPatients.map(p => (
@@ -363,20 +540,42 @@ export default function AdminPage() {
                           </td>
                           <td className="mono-code">{p.patient_code}</td>
                           <td className="muted">{p.created_at ? new Date(p.created_at).toLocaleDateString() : '—'}</td>
+                          <td>
+                            {p.last_portal_code ? (
+                              <>
+                                <div className="muted" style={{ fontSize: '12px', marginBottom: '5px' }}>
+                                  Last generated {new Date(p.last_portal_code.generated_at).toLocaleString()}
+                                </div>
+                                <span className={`status ${p.last_portal_code.used ? 'status-rendered' : 'status-warning'}`}>
+                                  {p.last_portal_code.used ? 'Used' : 'Not used'}
+                                </span>
+                              </>
+                            ) : <span className="muted">No code generated</span>}
+                          </td>
                           <td><span className="status status-rendered">Active</span></td>
                           <td>
-                            <button
-                              type="button"
-                              className="btn btn-secondary"
-                              style={{ minHeight: '34px', padding: '6px 10px', fontSize: '13px' }}
-                              onClick={() => {
-                                setSelectedPatient(p)
-                                setQueuePage(1)
-                                setTab('queue')
-                              }}
-                            >
-                              View scans
-                            </button>
+                            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                className="btn btn-secondary"
+                                style={{ minHeight: '34px', padding: '6px 10px', fontSize: '13px' }}
+                                onClick={() => {
+                                  setSelectedPatient(p)
+                                  setQueuePage(1)
+                                  setTab('queue')
+                                }}
+                              >
+                                View scans
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-primary"
+                                style={{ minHeight: '34px', padding: '6px 10px', fontSize: '13px' }}
+                                onClick={() => generatePortalCode(p)}
+                              >
+                                Generate patient access code
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}

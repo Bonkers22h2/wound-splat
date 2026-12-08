@@ -237,7 +237,7 @@ export default function SignupPage() {
             </p>
             <p className="helper">
               Patients do not need an account —{' '}
-              <Link href="/patient" className="auth-inline-link">access scans with a patient code</Link>
+              <Link href="/patient" className="auth-inline-link">open the patient portal with an access code</Link>
             </p>
           </div>
         </div>

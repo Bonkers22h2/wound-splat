@@ -1,5 +1,10 @@
 const CHANGE = 'wound-splat-session-change'
 
+export function isPatientPortalRoute(pathname, returnTo) {
+  return pathname === '/patient' ||
+    (pathname.startsWith('/viewer/') && returnTo?.split('?')[0] === '/patient')
+}
+
 export function notifySessionChange(browser = globalThis.window) {
   if (!browser) return
   // Only a change nonce is shared; never put profiles or session tokens here.

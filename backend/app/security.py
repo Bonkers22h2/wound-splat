@@ -3,6 +3,7 @@ import hashlib
 import secrets
 
 password_hasher = PasswordHash.recommended()
+PATIENT_ACCESS_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 
 
 def hash_password(password: str) -> str:
@@ -17,3 +18,16 @@ def generate_session_token() -> str:
 
 def hash_session_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def generate_patient_access_code() -> str:
+    value = "".join(secrets.choice(PATIENT_ACCESS_CODE_ALPHABET) for _ in range(16))
+    return "-".join(value[index:index + 4] for index in range(0, len(value), 4))
+
+
+def normalize_patient_access_code(code: str) -> str:
+    return "".join(code.upper().replace("-", "").split())
+
+
+def hash_patient_access_code(code: str) -> str:
+    return hashlib.sha256(normalize_patient_access_code(code).encode("utf-8")).hexdigest()

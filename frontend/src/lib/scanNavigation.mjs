@@ -16,7 +16,7 @@ export function returnDestination(value, scanId, allowViewer = true) {
     if (url.origin !== 'https://local.invalid') return fallback
     const routes = {
       '/longitudinal': ['Back to Longitudinal', ['patient', 'scan', 'baseline', 'view', 'wound']],
-      '/patient': ['Back to Patient Portal', ['patient', 'tab']],
+      '/patient': ['Back to Patient Portal', ['tab']],
       '/dashboard': ['Back to Dashboard', []],
       '/admin': ['Back to Clinical Workspace', ['tab']],
     }
