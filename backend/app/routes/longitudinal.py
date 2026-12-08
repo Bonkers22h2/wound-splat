@@ -10,7 +10,7 @@ authentication secrets.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 import hashlib
 import json
@@ -21,7 +21,10 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
-from app.models.db import Doctor, DoctorObservation, Patient, PatientOwnership, Scan, ScanStatus, Wound
+from app.models.db import (
+    Doctor, DoctorObservation, DoctorObservationDetails, DoctorObservationRevision,
+    Patient, PatientOwnership, Scan, ScanStatus, Wound,
+)
 from app.access import owned_patients, owned_scans
 from app.routes.auth import get_current_doctor
 from app.services.longitudinal_service import (
@@ -92,7 +95,7 @@ def review_snapshot(
         'failed': sum(s.status == ScanStatus.FAILED for s in scans),
         'assessments': assessments,
         'summary': compute_metric_statistics(assessments) if wound else None,
-        'observations': [serialize_observation(n) for n in notes],
+        'observations': [_serialize_observation(db, n, current_doctor.id) for n in notes],
     }
     etag = '"' + hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest() + '"'
     if if_none_match == etag:
@@ -163,6 +166,9 @@ class ObservationCreate(BaseModel):
     observation_text: str = Field(min_length=1, max_length=2000)
     scan_id: str | None = None
     observed_at: datetime | None = None
+    observation_type: str | None = Field(default=None, pattern="^(individual_scan|assessment_period|general)$")
+    start_date: date | None = None
+    end_date: date | None = None
 
     @field_validator("observation_text")
     @classmethod
@@ -173,6 +179,46 @@ class ObservationCreate(BaseModel):
     @classmethod
     def validate_scan_id(cls, value: str | None) -> str | None:
         return _normalize_optional_text(value)
+
+
+class ObservationUpdate(BaseModel):
+    observation_text: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("observation_text")
+    @classmethod
+    def validate_text(cls, value: str) -> str:
+        return _normalize_required_text(value, "Observation text")
+
+
+def _serialize_observation(
+    db: Session, obs: DoctorObservation, current_doctor_id: str | None = None
+) -> dict[str, Any]:
+    result = serialize_observation(obs)
+    details = db.query(DoctorObservationDetails).filter_by(
+        observation_id=obs.id
+    ).first()
+    result.update({
+        "observation_type": details.observation_type if details else (
+            "individual_scan" if obs.scan_id else "general"
+        ),
+        "start_date": details.start_date.isoformat() if details and details.start_date else None,
+        "end_date": details.end_date.isoformat() if details and details.end_date else None,
+        "scan_ids": json.loads(details.scan_ids_json) if details else (
+            [obs.scan_id] if obs.scan_id else []
+        ),
+        "can_edit": current_doctor_id == obs.doctor_id,
+        "revisions": [{
+            "id": revision.id,
+            "observation_text": revision.observation_text,
+            "revised_at": as_utc_iso(revision.revised_at),
+            "doctor_id": revision.doctor_id,
+            "doctor_name": revision.doctor.full_name if revision.doctor else None,
+        } for revision in db.query(DoctorObservationRevision)
+            .options(joinedload(DoctorObservationRevision.doctor))
+            .filter_by(observation_id=obs.id)
+            .order_by(DoctorObservationRevision.revised_at.desc()).all()],
+    })
+    return result
 
 
 def _get_patient_or_404(db: Session, patient_id: str, doctor_id: str) -> Patient:
@@ -562,7 +608,7 @@ def list_wound_observations(
     return {
         "wound_id": wound.id,
         "count": len(rows),
-        "observations": [serialize_observation(row) for row in rows],
+        "observations": [_serialize_observation(db, row, current_doctor.id) for row in rows],
     }
 
 
@@ -588,16 +634,84 @@ def create_wound_observation(
                 detail="Scan does not belong to this wound",
             )
 
+    observation_type = payload.observation_type or (
+        "individual_scan" if payload.scan_id else "general"
+    )
+    scan_ids: list[str] = []
+    if observation_type == "individual_scan":
+        if not payload.scan_id:
+            raise HTTPException(status_code=422, detail="Choose a scan for an individual observation")
+        scan_ids = [payload.scan_id]
+    elif observation_type == "assessment_period":
+        if payload.scan_id:
+            raise HTTPException(status_code=422, detail="Assessment-period observations cannot select a single scan")
+        if not payload.start_date or not payload.end_date:
+            raise HTTPException(status_code=422, detail="Choose both assessment-period dates")
+        if payload.start_date > payload.end_date:
+            raise HTTPException(status_code=422, detail="Start date must be on or before end date")
+        scans = (
+            db.query(Scan)
+            .filter(
+                Scan.wound_id == wound.id,
+                Scan.patient_id == wound.patient_id,
+                Scan.status == ScanStatus.RENDERED,
+            )
+            .all()
+        )
+        scan_ids = [
+            scan.id for scan in sort_scans_chronologically(scans)
+            if payload.start_date <= effective_assessment_datetime(scan).date() <= payload.end_date
+        ]
+        if not scan_ids:
+            raise HTTPException(status_code=422, detail="No completed scans fall within this assessment period")
+
     observed_at = normalize_utc_datetime(payload.observed_at) or datetime.now(timezone.utc).replace(tzinfo=None)
     obs = DoctorObservation(
         wound_id=wound.id,
-        scan_id=payload.scan_id,
+        scan_id=payload.scan_id if observation_type == "individual_scan" else None,
         doctor_id=current_doctor.id,
         observation_text=payload.observation_text,
         observed_at=observed_at,
     )
     db.add(obs)
+    db.flush()
+    db.add(DoctorObservationDetails(
+        observation_id=obs.id,
+        observation_type=observation_type,
+        start_date=payload.start_date if observation_type == "assessment_period" else None,
+        end_date=payload.end_date if observation_type == "assessment_period" else None,
+        scan_ids_json=json.dumps(scan_ids),
+    ))
     db.commit()
     db.refresh(obs)
     obs.doctor = current_doctor
-    return serialize_observation(obs)
+    return _serialize_observation(db, obs, current_doctor.id)
+
+
+@router.patch("/wounds/{wound_id}/observations/{observation_id}")
+def update_wound_observation(
+    wound_id: str,
+    observation_id: str,
+    payload: ObservationUpdate,
+    current_doctor: Doctor = Depends(get_current_doctor),
+    db: Session = Depends(get_db),
+):
+    """Edit the current doctor's note while retaining its previous text."""
+    wound = _get_wound_or_404(db, wound_id, current_doctor.id)
+    observation = db.query(DoctorObservation).filter_by(
+        id=observation_id, wound_id=wound.id, doctor_id=current_doctor.id
+    ).first()
+    if not observation:
+        raise HTTPException(status_code=404, detail="Observation not found")
+    if observation.observation_text != payload.observation_text:
+        db.add(DoctorObservationRevision(
+            observation_id=observation.id,
+            doctor_id=current_doctor.id,
+            observation_text=observation.observation_text,
+            revised_at=datetime.now(timezone.utc).replace(tzinfo=None),
+        ))
+        observation.observation_text = payload.observation_text
+        db.commit()
+        db.refresh(observation)
+    observation.doctor = current_doctor
+    return _serialize_observation(db, observation, current_doctor.id)

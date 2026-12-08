@@ -6,7 +6,7 @@ echo.
 
 REM Start Backend (FastAPI) in a new window
 echo Starting Backend (FastAPI)...
-start "Wound-Splat Backend" cmd /k "call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat" && cd /d "%~dp0backend" && call venv\Scripts\activate && uvicorn main:app --reload --port 8000"
+start "Wound-Splat Backend" cmd /k "call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat" && cd /d "%~dp0backend" && call venv\Scripts\activate && python -m alembic upgrade head && uvicorn main:app --reload --port 8000"
 
 REM Wait a few seconds before starting frontend
 timeout /t 5 /nobreak >nul

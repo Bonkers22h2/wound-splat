@@ -66,6 +66,8 @@ def test_existing_scan_survives_scans_wound_relationship_migration(
     assert "ix_scans_wound_id" in {
         index["name"] for index in inspector.get_indexes("scans")
     }
+    assert "doctor_observation_details" in inspector.get_table_names()
+    assert "doctor_observation_revisions" in inspector.get_table_names()
     assert any(
         foreign_key["constrained_columns"] == ["wound_id"]
         and foreign_key["referred_table"] == "wounds"

@@ -402,10 +402,57 @@ def test_doctor_observations_auth_attribution_and_validation(env):
     assert obs["doctor_name"] == "Dr. Elena Santos"
     assert obs["observation_text"] == "Peri-wound skin intact; dressing changed."
     assert obs["scan_id"] == "scan-2"
+    assert obs["observation_type"] == "individual_scan"
+    assert obs["scan_ids"] == ["scan-2"]
+    assert obs["can_edit"] is True
 
     listed = client.get("/longitudinal/wounds/wound-1/observations?scan_id=scan-2")
     assert listed.status_code == 200
     assert listed.json()["count"] == 1
+
+
+def test_assessment_period_observations_preserve_scans_and_revision_history(env):
+    client, session = env
+    _seed_patient_and_wound(session)
+    _login(client)
+
+    created = client.post(
+        "/longitudinal/wounds/wound-1/observations",
+        json={
+            "observation_text": "Documented findings across follow-up visits.",
+            "observation_type": "assessment_period",
+            "start_date": "2026-10-14",
+            "end_date": "2026-10-28",
+        },
+    )
+    assert created.status_code == 201
+    observation = created.json()
+    assert observation["scan_id"] is None
+    assert observation["observation_type"] == "assessment_period"
+    assert observation["start_date"] == "2026-10-14"
+    assert observation["end_date"] == "2026-10-28"
+    assert observation["scan_ids"] == ["scan-1", "scan-2", "scan-3"]
+
+    edited = client.patch(
+        f"/longitudinal/wounds/wound-1/observations/{observation['id']}",
+        json={"observation_text": "Updated findings with follow-up context."},
+    )
+    assert edited.status_code == 200
+    assert edited.json()["observation_text"] == "Updated findings with follow-up context."
+    assert edited.json()["scan_ids"] == ["scan-1", "scan-2", "scan-3"]
+    assert len(edited.json()["revisions"]) == 1
+    assert edited.json()["revisions"][0]["observation_text"] == "Documented findings across follow-up visits."
+
+    outside_period = client.post(
+        "/longitudinal/wounds/wound-1/observations",
+        json={
+            "observation_text": "No scans should be selected.",
+            "observation_type": "assessment_period",
+            "start_date": "2027-01-01",
+            "end_date": "2027-01-31",
+        },
+    )
+    assert outside_period.status_code == 422
 
 
 def test_empty_wound_handles_zero_scans_gracefully(env):

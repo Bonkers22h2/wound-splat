@@ -20,8 +20,9 @@ export function prepareScans(scans) {
 
 export function selectPair(scans, preferredId = '') {
   const b = scans.find(scan => scan.id === preferredId)?.id || scans.at(-1)?.id || ''
-  const index = scans.findIndex(scan => scan.id === b)
-  const a = scans[index - 1]?.id || scans[index + 1]?.id || ''
+  const first = scans[0]?.id || ''
+  const last = scans.at(-1)?.id || ''
+  const a = scans.length < 2 ? '' : b === first ? last : first
   return { a, b }
 }
 
