@@ -9,15 +9,9 @@ import { scanUrls } from '@/lib/api'
 import { assessmentDate, formatMeasurement, measurementValue } from '@/lib/longitudinal.mjs'
 import { standaloneHref } from '@/lib/scanNavigation.mjs'
 import { PatientReview } from './LongitudinalReview'
-import MetricTrendChart from './MetricTrendChart'
+import { MetricTrendCharts } from './MetricTrendChart'
 import useLongitudinal, { formatShortDate, type ApiAssessment, type PatientRecord } from './useLongitudinal'
 import styles from './classic.module.css'
-
-const METRICS = [
-  { key: 'volume_cm3', label: 'Volume', unit: 'cm³' },
-  { key: 'surface_area_cm2', label: 'Surface area', unit: 'cm²' },
-  { key: 'max_depth_mm', label: 'Maximum depth', unit: 'mm' },
-]
 
 function scanMeasurements(assessment: ApiAssessment) {
   return {
@@ -93,7 +87,6 @@ function LongitudinalContent() {
   const data = useLongitudinal()
   const params = useSearchParams()
   const [tab, setTab] = useState<'overview' | 'compare'>('overview')
-  const [metric, setMetric] = useState('volume_cm3')
   const [detailScanId, setDetailScanId] = useState('')
   const [showNewWound, setShowNewWound] = useState(false)
   const [woundLabel, setWoundLabel] = useState('')
@@ -386,13 +379,8 @@ function LongitudinalContent() {
               <section className="overview-section" aria-label="Wound progression">
                 <div className="section-heading">
                   <div><h2>Wound progression</h2><p>Change in calibrated measurements across completed scans</p></div>
-                  <label className="metric-switch"><span>Measure</span>
-                    <select className="select" value={metric} onChange={event => setMetric(event.target.value)}>
-                      {METRICS.map(item => <option key={item.key} value={item.key}>{item.label} ({item.unit})</option>)}
-                    </select>
-                  </label>
                 </div>
-                <MetricTrendChart scans={historyScans} metric={metric} selectedScanId={detailScanId}
+                <MetricTrendCharts scans={historyScans} selectedScanId={detailScanId}
                   onSelectScan={setDetailScanId} />
               </section>
 

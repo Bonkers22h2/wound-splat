@@ -81,6 +81,27 @@ test('trend card provides separate numeric axes, dates and accessible values', (
   assert.doesNotMatch(markup, /class="delta negative"/)
 })
 
+test('wound progression shows all three measurements in separate charts', () => {
+  const { MetricTrendCharts } = loadComponent(resolve(srcRoot, 'app/longitudinal/MetricTrendChart.js'))
+  const scans = [
+    { id: 'a', created_at: '2026-12-01T00:00:00Z', measurements: {
+      scale_calibrated: true, volume_cm3: 2, surface_area_cm2: 3, max_depth_mm: 4,
+    } },
+    { id: 'b', created_at: '2026-12-11T00:00:00Z', measurements: {
+      scale_calibrated: true, volume_cm3: 4, surface_area_cm2: 5, max_depth_mm: 2,
+    } },
+  ]
+  const markup = renderToStaticMarkup(createElement(MetricTrendCharts, { scans }))
+
+  assert.match(markup, /class="trend-metric-grid"/)
+  assert.match(markup, /Volume \(cm³\)/)
+  assert.match(markup, /Surface area \(cm²\)/)
+  assert.match(markup, /Maximum depth \(mm\)/)
+  assert.equal((markup.match(/class="trend-chart"/g) || []).length, 3)
+  assert.equal((markup.match(/<svg /g) || []).length, 3)
+  assert.match(markup, /dates align across charts/)
+})
+
 test('comparison selectors live in the context panel without the visit-circle timeline', () => {
   const { ReviewContent } = loadComponent(resolve(srcRoot, 'app/longitudinal/ReviewContent.js'))
   const scans = [

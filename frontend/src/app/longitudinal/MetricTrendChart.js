@@ -2,21 +2,31 @@
 import { assessmentDate, formatMeasurement, measurementValue } from '@/lib/longitudinal.mjs'
 import { metricPlot } from '@/lib/trendChart.mjs'
 
-const metrics = {
-  volume_cm3: { label: 'Volume', unit: 'cm³', color: '#0F766E' },
-  surface_area_cm2: { label: 'Surface area', unit: 'cm²', color: '#0284C7' },
-  max_depth_mm: { label: 'Maximum depth', unit: 'mm', color: '#7C3AED' },
-}
+const metrics = [
+  { key: 'volume_cm3', label: 'Volume', unit: 'cm³', color: '#0F766E' },
+  { key: 'surface_area_cm2', label: 'Surface area', unit: 'cm²', color: '#0284C7' },
+  { key: 'max_depth_mm', label: 'Maximum depth', unit: 'mm', color: '#7C3AED' },
+]
 const dateLabel = value => value == null || !Number.isFinite(new Date(value).getTime())
   ? 'Date unavailable'
   : new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 
-export default function MetricTrendChart({ scans, metric = 'volume_cm3', onSelectScan, selectedScanId }) {
-  const { label, unit, color } = metrics[metric] || metrics.volume_cm3
+export function MetricTrendCharts({ scans, onSelectScan, selectedScanId }) {
+  return <>
+    <div className="trend-metric-grid">
+      {metrics.map(metric => <MetricTrendChart key={metric.key} scans={scans} metric={metric.key}
+        onSelectScan={onSelectScan} selectedScanId={selectedScanId} />)}
+    </div>
+    <p className="helper">Each chart has its own measurement scale; dates align across charts. Physical measurements are shown only for calibrated scans.</p>
+    {scans.length < 2 && <p className="helper">A second completed scan is needed to show a trend.</p>}
+  </>
+}
+
+function MetricTrendChart({ scans, metric, onSelectScan, selectedScanId }) {
+  const { label, unit, color } = metrics.find(item => item.key === metric) || metrics[0]
   const plot = metricPlot(scans, metric)
   const hasValue = plot.points.some(point => point.y !== null)
   return <div className="trend-chart" role="group" aria-label={`${label} progression by actual scan date`}>
-    {scans.length < 2 && <p className="helper">A second completed scan is needed to show a trend.</p>}
     {hasValue ? <figure className="metric-plot">
       <figcaption>{label} ({unit})</figcaption>
       <svg viewBox="0 0 420 190" role="img" aria-label={`${label} (${unit}) by assessment date`}>
@@ -51,7 +61,6 @@ export default function MetricTrendChart({ scans, metric = 'volume_cm3', onSelec
         {plot.last !== null && plot.last !== plot.first && <text x="370" y="168" textAnchor="end" fontSize="11" fill="#64748B">{dateLabel(plot.last)}</text>}
       </svg>
     </figure> : <p className="empty" role="status">No calibrated {label.toLowerCase()} measurements are available for this wound.</p>}
-    <p className="helper">Points are spaced by elapsed time. Physical measurements are shown only for calibrated scans.</p>
     <details className="trend-values"><summary>View exact values</summary>
       <div className="table-wrap"><table className="table">
         <caption>{label} by scan</caption>
