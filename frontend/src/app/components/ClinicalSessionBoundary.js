@@ -3,13 +3,14 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { authApi } from '@/lib/api'
 import { acceptVerifiedSession } from '@/lib/auth'
-import { shouldRedirectAuthenticatedLogin, watchSession } from '@/lib/sessionGuard.mjs'
+import { isPatientPortalRoute, shouldRedirectAuthenticatedLogin, watchSession } from '@/lib/sessionGuard.mjs'
 
 export default function ClinicalSessionBoundary({ children }) {
   const pathname = usePathname()
   const router = useRouter()
   const searchParams = useSearchParams()
-  const isPublic = ['/', '/login', '/signup'].includes(pathname)
+  const isPublic = ['/', '/login', '/signup'].includes(pathname) ||
+    isPatientPortalRoute(pathname, searchParams.get('returnTo'))
   const [state, setState] = useState({ phase: 'checking', doctor: null })
   const watcher = useRef(null)
   useEffect(() => {

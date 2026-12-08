@@ -67,6 +67,10 @@ export const authApi = {
 
 export const patientApi = {
   list: () => requestJson('/patients'),
+  generatePortalCode: (patientId) =>
+    requestJson(`/patients/${encodeURIComponent(patientId)}/portal-code`, { method: 'POST' }),
+  revokePortalCode: (patientId) =>
+    requestJson(`/patients/${encodeURIComponent(patientId)}/portal-code/revoke`, { method: 'POST' }),
 
   // Returns the raw Response so callers can inspect res.ok and error details.
   create: (patient) =>
@@ -78,12 +82,33 @@ export const patientApi = {
     }),
 }
 
+export const patientPortalApi = {
+  redeem: (code) => jsonPost('/patient-portal/redeem', { code }),
+  me: () => requestJson('/patient-portal/me'),
+  logout: () => requestJson('/patient-portal/logout', { method: 'POST' }),
+  listScans: () => requestJson('/patient-portal/scans'),
+  scan: (scanId) => requestJson(`/patient-portal/scans/${encodeURIComponent(scanId)}`),
+  measurements: (scanId) => requestJson(`/patient-portal/scans/${encodeURIComponent(scanId)}/measurements`),
+  upload: (file, referenceObject) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    if (referenceObject) formData.append('reference_object', referenceObject)
+    return requestJson(
+      '/patient-portal/scans/upload',
+      { method: 'POST', body: formData },
+      { fallback: 'Upload failed. Please try again.' }
+    )
+  },
+}
+
 export const scanApi = {
-  get: (scanId) => requestJson(`/scans/${scanId}`),
+  get: (scanId, patientPortal = false) =>
+    requestJson(`${patientPortal ? '/patient-portal' : ''}/scans/${scanId}`),
   listForPatient: (patientId) => requestJson(`/scans/patient/${patientId}`),
   adminQueue: () => requestJson('/scans/admin/queue'),
   adminSummary: () => requestJson('/scans/admin/summary'),
-  measurements: (scanId) => requestJson(`/scans/${scanId}/measurements`),
+  measurements: (scanId, patientPortal = false) =>
+    requestJson(`${patientPortal ? '/patient-portal' : ''}/scans/${scanId}/measurements`),
 
   // referenceObject: known-size object in the video used for absolute-scale
   // calibration (e.g. 'card', 'coin:us_quarter'); omit/null when none.
@@ -126,10 +151,14 @@ export const tissueApi = {
 // <img> tags, and download links).
 export const scanUrls = {
   // full=true fetches the complete unfiltered scene instead of the wound crop.
-  ply: (scanId, full = false) => `${API_BASE}/scans/${scanId}/ply${full ? '?full=true' : ''}`,
-  splat: (scanId) => `${API_BASE}/scans/${scanId}/splat`,
-  mesh: (scanId) => `${API_BASE}/scans/${scanId}/mesh`,
-  reportPdf: (scanId) => `${API_BASE}/reports/${scanId}/pdf`,
+  ply: (scanId, full = false, patientPortal = false) =>
+    `${API_BASE}${patientPortal ? '/patient-portal' : ''}/scans/${scanId}/ply${full ? '?full=true' : ''}`,
+  splat: (scanId, patientPortal = false) =>
+    `${API_BASE}${patientPortal ? '/patient-portal' : ''}/scans/${scanId}/splat`,
+  mesh: (scanId, patientPortal = false) =>
+    `${API_BASE}${patientPortal ? '/patient-portal' : ''}/scans/${scanId}/mesh`,
+  reportPdf: (scanId, patientPortal = false) =>
+    `${API_BASE}${patientPortal ? '/patient-portal' : ''}/reports/${scanId}/pdf`,
 
   // The frame the box is drawn on. This is the same frame the model
   // analyses - the backend picks it once, so the two cannot disagree.

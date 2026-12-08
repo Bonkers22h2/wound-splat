@@ -2,18 +2,17 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
-import Navbar from '../components/Navbar'
 import { Icon } from '../components/Icons'
-import { patientApi, scanApi } from '@/lib/api'
+import { patientPortalApi } from '@/lib/api'
 import { CLINIC_NAME } from '@/lib/clinic'
 import { createSnapshotLoader } from '@/lib/reviewSnapshot.mjs'
 import { retainClinicalData } from '@/lib/sessionGuard.mjs'
 import { LoadError, ScanFailure } from '../components/LoadError'
-import { loadPortalPatient, patientHrefForCode } from '@/lib/patientNavigation.mjs'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { standaloneHref } from '@/lib/scanNavigation.mjs'
 
 const NO_REFERENCE = 'none'
+const SCANS_PER_PAGE = 3
 const REFERENCE_OPTIONS = [
   { value: NO_REFERENCE, label: 'No reference — sizes unavailable' },
   { value: 'card', label: 'Bank / ID card' },
@@ -31,12 +30,10 @@ const REFERENCE_OPTIONS = [
 ]
 
 export default function PatientPage() {
-  const params = useSearchParams()
-  const requestedPatient = params.get('patient') || ''
-  return <PatientPortal key={requestedPatient} requestedPatient={requestedPatient} />
+  return <PatientPortal />
 }
 
-function PatientPortal({ requestedPatient }) {
+function PatientPortal() {
   const params = useSearchParams()
   const router = useRouter()
   const [patientId, setPatientId] = useState('')
@@ -49,19 +46,22 @@ function PatientPortal({ requestedPatient }) {
   const [uploading, setUploading] = useState(false)
   const [message, setMessage] = useState('')
   const [messageIsError, setMessageIsError] = useState(false)
-  const [step, setStep] = useState(requestedPatient ? 'loading' : 'login')
+  const [logoutError, setLogoutError] = useState('')
+  const [step, setStep] = useState('loading')
+  const [redeeming, setRedeeming] = useState(false)
+  const [accessCode, setAccessCode] = useState('')
   const [referenceObject, setReferenceObject] = useState('')
   const [selectedFile, setSelectedFile] = useState(null)
   const tab = ['overview', 'history', 'upload', 'profile'].includes(params.get('tab')) ? params.get('tab') : 'overview'
-  const setTab = value => router.push(`/patient?${new URLSearchParams({ patient: patientId, tab: value })}`, { scroll: false })
+  const setTab = value => router.push(`/patient?${new URLSearchParams({ tab: value })}`, { scroll: false })
   const fileRef = useRef()
 
   useEffect(() => {
-    if (!requestedPatient) return
     let active = true
-    const load = async () => {
+    const loadSession = async () => {
       try {
-        const { patient: found, scans: history } = await loadPortalPatient(requestedPatient, patientApi, scanApi)
+        const { patient: found } = await patientPortalApi.me()
+        const history = await patientPortalApi.listScans()
         if (!active) return
         setPatientId(found.id)
         setPatientCode(found.patient_code)
@@ -70,21 +70,61 @@ function PatientPortal({ requestedPatient }) {
         setStep('portal')
       } catch (err) {
         if (!active) return
-        setMessage(err.message || 'Could not open patient record.')
+        if (err?.status === 401) {
+          setStep('login')
+          return
+        }
+        setMessage(err.message || 'Could not open the patient portal.')
         setStep('error')
       }
     }
-    load()
+    loadSession()
     return () => { active = false }
-  }, [requestedPatient, openRetry])
+  }, [openRetry])
 
   const handleLogin = async (event) => {
     if (event) event.preventDefault()
-    if (!patientCode.trim()) return
+    if (!accessCode.trim() || redeeming) return
+    setRedeeming(true)
     try {
-      router.push(await patientHrefForCode(patientCode, patientApi))
+      const { patient: found } = await patientPortalApi.redeem(accessCode)
+      setPatientId(found.id)
+      setPatientCode(found.patient_code)
+      setPatientName(found.name)
+      setScans([])
+      setMessage('')
+      setMessageIsError(false)
+      setLogoutError('')
+      setAccessCode('')
+      setHistoryError('')
+      setStep('portal')
+      router.replace('/patient?tab=overview')
+      try {
+        setScans(await patientPortalApi.listScans())
+      } catch (err) {
+        setHistoryError(err?.message || 'Could not load your scan history.')
+      }
     } catch (err) {
+      setMessageIsError(true)
       setMessage(err.message || 'Could not connect to the server.')
+    } finally {
+      setRedeeming(false)
+    }
+  }
+
+  const handleLogout = async () => {
+    setLogoutError('')
+    try {
+      await patientPortalApi.logout()
+      setPatientId('')
+      setPatientCode('')
+      setPatientName('')
+      setScans([])
+      setAccessCode('')
+      setStep('login')
+      router.replace('/patient')
+    } catch (err) {
+      setLogoutError(err?.message || 'Could not log out. Please try again.')
     }
   }
 
@@ -93,6 +133,7 @@ function PatientPortal({ requestedPatient }) {
   const handleFileChange = (event) => {
     setSelectedFile(event.target.files[0] || null)
     setMessage('')
+    setMessageIsError(false)
   }
 
   const canSubmit = selectedFile && referenceObject && !uploading
@@ -103,7 +144,7 @@ function PatientPortal({ requestedPatient }) {
     setMessage('')
     try {
       const reference = referenceObject === NO_REFERENCE ? null : referenceObject
-      const data = await scanApi.upload(patientId, selectedFile, reference)
+      const data = await patientPortalApi.upload(selectedFile, reference)
       if (data.scan_id) {
         setMessageIsError(false)
         setMessage('Video uploaded successfully. Processing has started.')
@@ -126,7 +167,7 @@ function PatientPortal({ requestedPatient }) {
   useEffect(() => {
     if (step !== 'portal' || !patientId) return
     const loader = createSnapshotLoader(
-      async () => ({ data: await scanApi.listForPatient(patientId), etag: null }),
+      async () => ({ data: await patientPortalApi.listScans(), etag: null }),
       setScans,
       err => {
         setHistoryError(err?.message || '')
@@ -138,21 +179,20 @@ function PatientPortal({ requestedPatient }) {
     return () => { clearInterval(interval); loader.dispose(); historyLoader.current = null }
   }, [step, patientId])
 
-  if (step === 'loading' || step === 'error') return <><Navbar /><main className="page"><div className="page-container">
+  if (step === 'loading' || step === 'error') return <main className="page"><div className="page-container">
     <p role={step === 'error' ? 'alert' : 'status'}>{step === 'loading' ? 'Loading patient…' : message}</p>
     {step === 'error' && <button className="btn btn-secondary" onClick={() => { setStep('loading'); setOpenRetry(value => value + 1) }}>Retry</button>}
-    <Link className="btn btn-secondary" href="/patient">Choose another patient</Link>
-    <Link className="btn btn-secondary" href="/admin?tab=patients">Back to patient records</Link>
-  </div></main></>
+    <Link className="btn btn-secondary" href="/patient">Enter a new access code</Link>
+  </div></main>
 
   if (step === 'login') return (
     <main className="auth-shell">
       <section className="auth-panel">
         <div className="auth-form-wrap">
           <div className="auth-topbar">
-            <Link href="/dashboard" className="auth-back-link">
+            <Link href="/patient" className="auth-back-link">
               <Icon name="arrowLeft" size={15} />
-              <span>Back to home</span>
+              <span>Patient portal</span>
             </Link>
             <Link href="/" className="auth-mobile-brand">
               <span className="brand-mark brand-mark-sm" aria-hidden="true">
@@ -165,23 +205,24 @@ function PatientPortal({ requestedPatient }) {
           <div className="eyebrow">Patient access</div>
           <h1 className="auth-title">Access your scans</h1>
           <p className="helper" style={{ marginBottom: '24px' }}>
-            Enter the patient code provided by your clinic to view scan status or upload a wound recording.
+            Enter the one-time access code provided by your clinic to view scan status, upload a wound video, and see your results.
           </p>
 
           <form onSubmit={handleLogin}>
             <div className="field" style={{ marginBottom: '16px' }}>
-              <label className="label" htmlFor="patient-code">Patient code</label>
+              <label className="label" htmlFor="patient-code">One-time access code</label>
               <input
                 id="patient-code"
                 className="input"
-                value={patientCode}
-                onChange={e => { setPatientCode(e.target.value); setMessage('') }}
-                placeholder="e.g. PT-001"
+                value={accessCode}
+                onChange={e => { setAccessCode(e.target.value); setMessage(''); setMessageIsError(false) }}
+                placeholder="e.g. ABCD-EFGH-JKLM-NPQR"
+                autoComplete="one-time-code"
               />
             </div>
-            <button type="submit" className="btn btn-primary btn-block" disabled={!patientCode.trim()}>
+            <button type="submit" className="btn btn-primary btn-block" disabled={!accessCode.trim() || redeeming}>
               <Icon name="patient" size={16} />
-              Access my scans
+              {redeeming ? 'Checking code…' : 'Open my patient portal'}
             </button>
           </form>
 
@@ -231,19 +272,25 @@ function PatientPortal({ requestedPatient }) {
 
   const latest = scans[0]
   return (
-    <>
-      <Navbar />
+      <>
+      <header style={{ background: 'var(--surface)', borderBottom: '1px solid var(--border)', padding: '12px 24px' }}>
+        <div style={{ maxWidth: '1200px', margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '16px' }}>
+          <strong>Wound-Splat · Patient Portal</strong>
+          <button type="button" className="btn btn-secondary" onClick={handleLogout}>Log out</button>
+        </div>
+      </header>
       <main className="page">
         <div className="page-container">
           <div className="page-header">
             <div>
               <div className="eyebrow">Patient portal</div>
               <h1 className="page-title">Welcome, {patientName}</h1>
-              <p className="page-subtitle">Patient code · <strong className="mono-code">{patientCode}</strong></p>
+              <p className="page-subtitle">View your scan history, upload a recording, and check processing status.</p>
             </div>
           </div>
 
           <LoadError error={historyError} stale={scans.length > 0} onRetry={loadScans} />
+          {logoutError && <div className="notice notice-error" role="alert" style={{ marginBottom: '16px' }}>{logoutError}</div>}
           <div className="tabs" role="tablist" aria-label="Patient portal sections" style={{ marginBottom: '18px' }}>
             {[
               ['overview', 'grid', 'Overview'],
@@ -289,7 +336,7 @@ function PatientPortal({ requestedPatient }) {
                   <h2 className="card-title">Recent scans</h2>
                   <button type="button" className="btn-link" onClick={() => setTab('history')}>View all history</button>
                 </div>
-                <ScanTable scans={scans} returnTo={`/patient?${new URLSearchParams({ patient: patientId, tab })}`} />
+                <ScanTable key={scans.length} scans={scans} returnTo={`/patient?${new URLSearchParams({ tab })}`} label="Recent scans" />
               </div>
             </>
           )}
@@ -300,7 +347,7 @@ function PatientPortal({ requestedPatient }) {
                 <h2 className="card-title">Scan history</h2>
                 <span className="muted" style={{ fontSize: '12px' }}>{scans.length} scans</span>
               </div>
-              <ScanTable scans={scans} returnTo={`/patient?${new URLSearchParams({ patient: patientId, tab })}`} />
+              <ScanTable key={scans.length} scans={scans} returnTo={`/patient?${new URLSearchParams({ tab })}`} label="Scan history" />
             </div>
           )}
 
@@ -336,7 +383,7 @@ function PatientPortal({ requestedPatient }) {
                     </div>
                     <strong style={{ fontSize: '14px', marginBottom: '5px' }}>{selectedFile ? selectedFile.name : 'Choose a wound video'}</strong>
                     <span className="helper">{selectedFile ? `${(selectedFile.size / 1024 / 1024).toFixed(1)} MB · Click to change` : 'MP4 or MOV · up to 100 MB'}</span>
-                    <input ref={fileRef} type="file" accept="video/*" onChange={handleFileChange} style={{ display: 'none' }} />
+                    <input ref={fileRef} type="file" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v" onChange={handleFileChange} style={{ display: 'none' }} />
                   </div>
                   <button type="button" className="btn btn-primary btn-block" style={{ marginTop: '16px' }} onClick={handleSubmit} disabled={!canSubmit}>
                     {uploading ? 'Uploading…' : 'Submit scan'}
@@ -368,17 +415,21 @@ function PatientPortal({ requestedPatient }) {
               <div className="card-header"><h2 className="card-title">Patient profile</h2></div>
               <div className="card-body grid-2">
                 <div className="field"><label className="label" htmlFor="profile-name">Name</label><input id="profile-name" className="input" value={patientName} readOnly /></div>
-                <div className="field"><label className="label" htmlFor="profile-code">Patient code</label><input id="profile-code" className="input" value={patientCode} readOnly /></div>
+                <div className="field"><label className="label" htmlFor="profile-code">Clinic reference</label><input id="profile-code" className="input" value={patientCode} readOnly /></div>
               </div>
             </div>
           )}
         </div>
       </main>
-    </>
+      </>
   )
 }
 
-function ScanTable({ scans, returnTo }) {
+function ScanTable({ scans, returnTo, label }) {
+  const [page, setPage] = useState(1)
+  const pageCount = Math.max(1, Math.ceil(scans.length / SCANS_PER_PAGE))
+  const currentPage = Math.min(page, pageCount)
+
   if (!scans.length) {
     return (
       <div className="empty">
@@ -388,31 +439,57 @@ function ScanTable({ scans, returnTo }) {
       </div>
     )
   }
+  const pageScans = scans.slice((currentPage - 1) * SCANS_PER_PAGE, currentPage * SCANS_PER_PAGE)
+
   return (
-    <div className="table-wrap">
-      <table className="table">
-        <thead>
-          <tr><th>Video</th><th>Status</th><th>Date</th><th>Action</th></tr>
-        </thead>
-        <tbody>
-          {scans.map(scan => (
-            <tr key={scan.id}>
-              <td><strong>{scan.video_filename}</strong></td>
-              <td><span className={`status status-${scan.status}`}>{scan.status}</span><ScanFailure scan={scan} /></td>
-              <td className="muted">{new Date(scan.created_at).toLocaleString()}</td>
-              <td>
-                {scan.status === 'rendered' ? (
-                  <div className="assessment-actions">
-                    <Link href={standaloneHref('viewer', scan.id, returnTo)} className="dashboard-card-link">View 3D</Link>
-                    <Link href={`/longitudinal?scan=${encodeURIComponent(scan.id)}`} className="dashboard-card-link">Review</Link>
-                    <a href={`/api/reports/${scan.id}/pdf`} className="muted-link">PDF</a>
-                  </div>
-                ) : '—'}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <>
+      <div className="table-wrap">
+        <table className="table">
+          <thead>
+            <tr><th>Video</th><th>Status</th><th>Date</th><th>Action</th></tr>
+          </thead>
+          <tbody>
+            {pageScans.map(scan => (
+              <tr key={scan.id}>
+                <td><strong>{scan.video_filename}</strong></td>
+                <td><span className={`status status-${scan.status}`}>{scan.status}</span><ScanFailure scan={scan} /></td>
+                <td className="muted">{new Date(scan.created_at).toLocaleString()}</td>
+                <td>
+                  {scan.status === 'rendered' ? (
+                    <div className="assessment-actions">
+                      <Link href={standaloneHref('viewer', scan.id, returnTo)} className="dashboard-card-link">View 3D</Link>
+                      <a href={`/api/patient-portal/reports/${encodeURIComponent(scan.id)}/pdf`} className="muted-link">Download PDF report</a>
+                    </div>
+                  ) : '—'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {pageCount > 1 && (
+        <div style={{ display: 'flex', borderTop: '1px solid var(--border)', padding: '12px 16px' }}>
+          <nav className="dashboard-pagination" aria-label={`${label} pagination`}>
+            <button
+              type="button"
+              className="dashboard-pagination-button"
+              onClick={() => setPage(currentPage - 1)}
+              disabled={currentPage <= 1}
+            >
+              Previous
+            </button>
+            <span aria-live="polite">Page {currentPage} of {pageCount}</span>
+            <button
+              type="button"
+              className="dashboard-pagination-button"
+              onClick={() => setPage(currentPage + 1)}
+              disabled={currentPage >= pageCount}
+            >
+              Next
+            </button>
+          </nav>
+        </div>
+      )}
+    </>
   )
 }

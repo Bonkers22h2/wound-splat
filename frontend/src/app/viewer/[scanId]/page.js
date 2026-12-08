@@ -17,9 +17,10 @@ export default function ViewerPage() {
 }
 
 function ScanViewer({ scanId, returnTo }) {
+  const patientPortal = typeof returnTo === 'string' && returnTo.split('?')[0] === '/patient'
   const { mountRef, loading, error, rotateModel, resetRotation,
     splatView, splatLoading, toggleSplat, smoothSurface, meshLoading,
-    toggleSmooth, fullScene, fullLoading, toggleFullScene } = useWoundViewer(scanId)
+    toggleSmooth, fullScene, fullLoading, toggleFullScene } = useWoundViewer(scanId, patientPortal)
 
   const [measurements, setMeasurements] = useState(null)
   const [measurementError, setMeasurementError] = useState('')
@@ -29,7 +30,7 @@ function ScanViewer({ scanId, returnTo }) {
   useEffect(() => {
     const loader = createSnapshotLoader(
       async () => {
-        const data = await scanApi.measurements(scanId)
+        const data = await scanApi.measurements(scanId, patientPortal)
         if (data?.status && data.status !== 'rendered') throw new Error(data.status === 'failed' ? 'Processing failed. Open Clinical Workspace for details.' : 'Measurements are not ready yet. Wait for processing to finish, then retry.')
         return { data, etag: null }
       },
@@ -43,13 +44,13 @@ function ScanViewer({ scanId, returnTo }) {
     measurementLoader.current = loader
     void loader.check()
     return () => { loader.dispose(); measurementLoader.current = null }
-  }, [scanId])
+  }, [scanId, patientPortal])
 
   const viewerReady = !loading && !error
 
   return (
     <>
-      <Navbar />
+      {!patientPortal && <Navbar />}
       <div className="viewer-shell">
         <div className="viewer-canvas">
           <div ref={mountRef} style={{ width: '100%', height: '100%' }} />
@@ -82,6 +83,7 @@ function ScanViewer({ scanId, returnTo }) {
         <ViewerSidebar
           returnTo={returnTo}
           scanId={scanId}
+          patientPortal={patientPortal}
           measurements={measurements}
           measurementError={measurementError}
           measurementsLoading={measurementsLoading}

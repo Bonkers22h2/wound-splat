@@ -1215,6 +1215,30 @@ a {
   flex-wrap: wrap;
 }
 
+.patient-records-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.patient-records-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.patient-records-controls > .input {
+  width: 260px;
+  max-width: 100%;
+  height: 38px;
+}
+
+.patient-records-controls .dashboard-pagination {
+  margin-left: 0;
+}
+
 .dashboard-banner {
   display: flex;
   align-items: center;
@@ -2115,6 +2139,21 @@ a {
   }
   .tissue-layout {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .patient-records-header {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .patient-records-controls {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .patient-records-controls > .input {
+    flex: 1 1 220px;
+    width: auto;
   }
 }
 
