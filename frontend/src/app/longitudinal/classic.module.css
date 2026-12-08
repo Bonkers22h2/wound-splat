@@ -387,9 +387,18 @@
 }
 .page :global(.section-heading h2) { font-size: 16px; letter-spacing: -.02em; }
 .page :global(.section-heading p) { color: var(--muted); font-size: 12px; margin-top: 4px; }
-.page :global(.metric-switch) { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 12px; }
-.page :global(.metric-switch .select) { min-width: 170px; }
-.page :global(.metric-plot) { max-width: 780px; margin: 10px auto 0; }
+.page :global(.trend-metric-grid) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.page :global(.trend-metric-grid > .trend-chart) {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.page :global(.trend-metric-grid .metric-plot) { margin: 0; }
 .page :global(.metric-plot figcaption) { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
 .page :global(.metric-plot svg) { width: 100%; height: auto; overflow: visible; }
 .page :global(.metric-plot circle) { cursor: pointer; }
@@ -487,6 +496,7 @@
 .page :global(.long-disclaimer svg) { flex: 0 0 auto; color: var(--teal); }
 @media (max-width: 850px) {
   .page :global(.summary-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .page :global(.trend-metric-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .page :global(.scan-history li) { grid-template-columns: minmax(110px, 1fr) minmax(80px, .7fr) minmax(150px, 1fr) auto auto auto; }
   .page :global(.history-status) { grid-column: 1 / 4; }
 }
@@ -500,8 +510,7 @@
   .page :global(.summary-item strong) { font-size: 18px; }
   .page :global(.overview-section) { padding: 13px; }
   .page :global(.section-heading) { align-items: flex-start; flex-direction: column; }
-  .page :global(.metric-switch) { width: 100%; justify-content: space-between; }
-  .page :global(.metric-switch .select) { flex: 1; }
+  .page :global(.trend-metric-grid) { grid-template-columns: 1fr; }
   .page :global(.scan-history li) { grid-template-columns: 1fr auto; gap: 6px; padding: 10px 0; }
   .page :global(.history-main), .page :global(.history-change), .page :global(.history-status) { grid-column: 1; }
   .page :global(.history-measurement) { grid-column: 2; grid-row: 1; }
