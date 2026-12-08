@@ -10,7 +10,49 @@ import { reviewHref, standaloneHref } from '@/lib/scanNavigation.mjs'
 
 const date = value => value ? new Date(value).toLocaleString() : 'Date unavailable'
 const calibrated = scan => scan.scale_calibrated ?? scan.measurements?.scale_calibrated
+const elapsedBetween = (first, second) => {
+  const firstTime = Date.parse(assessmentDate(first))
+  const secondTime = Date.parse(assessmentDate(second))
+  if (!Number.isFinite(firstTime) || !Number.isFinite(secondTime)) return 'Time unavailable'
+
+  const totalMinutes = Math.round(Math.abs(secondTime - firstTime) / 60000)
+  if (totalMinutes < 60) return `${totalMinutes} min apart`
+  const totalHours = Math.floor(totalMinutes / 60)
+  if (totalHours < 24) return `${totalHours} hr${totalHours === 1 ? '' : 's'} apart`
+  const days = Math.floor(totalHours / 24)
+  const hours = totalHours % 24
+  return hours
+    ? `${days} day${days === 1 ? '' : 's'} ${hours} hr${hours === 1 ? '' : 's'} apart`
+    : `${days} day${days === 1 ? '' : 's'} apart`
+}
 const tissues = [['granulation', 'Granulation', '#10B981'], ['fibrin', 'Fibrin', '#F59E0B'], ['callus', 'Callus', '#3B82F6']]
+
+function ScanAutocomplete({ id, fieldLabel, ariaLabel, value, options, disabled, onSelect }) {
+  const [query, setQuery] = useState(value)
+
+  return <label>
+    <span>{fieldLabel}</span>
+    <input
+      type="text"
+      aria-label={ariaLabel}
+      aria-autocomplete="list"
+      list={id}
+      value={query}
+      placeholder="Search visits..."
+      disabled={disabled}
+      onChange={event => {
+        const nextQuery = event.target.value
+        setQuery(nextQuery)
+        const option = options.find(item => item.label === nextQuery)
+        if (option) onSelect(option.id)
+      }}
+      onBlur={() => setQuery(value)}
+    />
+    <datalist id={id}>
+      {options.map(option => <option key={option.id} value={option.label} />)}
+    </datalist>
+  </label>
+}
 
 export function ReviewContent({ patient, scans, preferredScanId = '', baselineId = '', initialView = '', onTissueSaved, woundId }) {
   const [pair, setPair] = useState(() => {
@@ -24,6 +66,12 @@ export function ReviewContent({ patient, scans, preferredScanId = '', baselineId
   const b = scans.find(s => s.id === pair.b) || scans.find(s => s.id === fallback.b)
   const a = scans.find(s => s.id === pair.a && s.id !== b?.id) || scans.find(s => s.id === fallback.a && s.id !== b?.id)
   const label = scan => scan ? `Visit ${scans.findIndex(s => s.id === scan.id) + 1}` : 'No baseline'
+  const options = scans.map(scan => ({
+    id: scan.id,
+    label: `${label(scan)} · ${date(assessmentDate(scan))}`,
+  }))
+  const baselineOption = options.find(option => option.id === a?.id)
+  const currentOption = options.find(option => option.id === b.id)
   const returnTo = reviewHref(patient.id, b?.id, a?.id, viewMode, woundId)
   // Save this visit's selection before leaving, so browser Back also restores it.
   const rememberReview = () => window.history.replaceState(null, '', returnTo)
@@ -53,32 +101,50 @@ export function ReviewContent({ patient, scans, preferredScanId = '', baselineId
   </section>
 
   return <div className={styles.review}>
-    <section className="timeline-bar">
-      <div className="timeline-track">
-        {scans.map((scan, index) => <div className="timeline-stop" key={scan.id}>
-          {index > 0 && <div className="timeline-line" />}
-          <button className={`timeline-node ${[a?.id, b.id].includes(scan.id) ? 'selected' : ''}`} onClick={() => selectCurrent(scan.id)} title={`Review visit ${index + 1}`}>
-            <span className="timeline-number">{index + 1}</span>
-          </button>
-          <div className="timeline-meta">
-            <strong>Visit {index + 1}{index === 0 ? ' · First scan' : ''}</strong>
-            <span>{date(assessmentDate(scan))}</span>
-            <span>{scan.frames_registered ?? '—'} / {scan.frames_extracted ?? '—'} frames registered</span>
-            <div><span className={`mini-status ${calibrated(scan) ? 'calibrated' : 'uncalibrated'}`}>{calibrated(scan) ? 'Calibrated' : 'Uncalibrated'}</span>
-              <span className="rate">{scan.registration_rate == null ? 'Quality unavailable' : `${scan.registration_rate}% registered`}</span></div>
-          </div>
-        </div>)}
-      </div>
-      <div className="scan-selectors">
-        <label><span>Baseline / Previous Scan</span><select aria-label="Baseline scan" value={a?.id || ''} disabled={!a} onChange={e => setPair({ a: e.target.value, b: b.id })}>
-          {!a && <option value="">Second scan needed</option>}
-          {scans.filter(s => s.id !== b.id).map(s => <option key={s.id} value={s.id}>{label(s)} · {date(assessmentDate(s))}</option>)}
-        </select></label>
+    <section className={styles.comparisonContext} aria-label="Selected scan comparison context">
+      <div className={`scan-selectors ${styles.contextSelectors}`}>
+        <ScanAutocomplete
+          key={baselineOption?.label || ''}
+          id="baseline-scan-options"
+          fieldLabel="Baseline / Previous Scan"
+          ariaLabel="Baseline scan"
+          value={baselineOption?.label || ''}
+          options={options.filter(option => option.id !== b.id)}
+          disabled={!a}
+          onSelect={id => setPair({ a: id, b: b.id })}
+        />
         <button className="swap-button" aria-label="Swap selected scans" disabled={!a} onClick={() => { setPair({ a: b.id, b: a.id }); setShowTissue(false) }}>⇄</button>
-        <label><span>Current / Comparison Scan</span><select aria-label="Current scan" value={b.id} onChange={e => selectCurrent(e.target.value)}>
-          {scans.map(s => <option key={s.id} value={s.id}>{label(s)} · {date(assessmentDate(s))}</option>)}
-        </select></label>
+        <ScanAutocomplete
+          key={currentOption?.label || ''}
+          id="current-scan-options"
+          fieldLabel="Current / Comparison Scan"
+          ariaLabel="Current scan"
+          value={currentOption?.label || ''}
+          options={options}
+          disabled={false}
+          onSelect={selectCurrent}
+        />
       </div>
+      <article className={styles.contextScan}>
+        <span className={styles.contextKicker}>Baseline</span>
+        <strong>{a ? label(a) : 'No baseline selected'}</strong>
+        <span>{a ? date(assessmentDate(a)) : 'Select another visit to compare'}</span>
+        {a && <span className={`${styles.contextCalibration} ${calibrated(a) ? styles.calibrated : styles.uncalibrated}`}>
+          {calibrated(a) ? 'Calibrated' : 'Uncalibrated'}
+        </span>}
+      </article>
+      <div className={styles.contextInterval} aria-live="polite">
+        <span>{a ? elapsedBetween(a, b) : 'Choose a baseline to see the interval'}</span>
+        {a && <span>between visits</span>}
+      </div>
+      <article className={styles.contextScan}>
+        <span className={styles.contextKicker}>Current scan</span>
+        <strong>{label(b)}</strong>
+        <span>{date(assessmentDate(b))}</span>
+        <span className={`${styles.contextCalibration} ${calibrated(b) ? styles.calibrated : styles.uncalibrated}`}>
+          {calibrated(b) ? 'Calibrated' : 'Uncalibrated'}
+        </span>
+      </article>
     </section>
 
     <section className="comparison-card">

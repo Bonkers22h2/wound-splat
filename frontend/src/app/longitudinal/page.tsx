@@ -10,7 +10,7 @@ import { assessmentDate, formatMeasurement, measurementValue } from '@/lib/longi
 import { standaloneHref } from '@/lib/scanNavigation.mjs'
 import { PatientReview } from './LongitudinalReview'
 import MetricTrendChart from './MetricTrendChart'
-import useLongitudinal, { formatShortDate, type ApiAssessment } from './useLongitudinal'
+import useLongitudinal, { formatShortDate, type ApiAssessment, type PatientRecord } from './useLongitudinal'
 import styles from './classic.module.css'
 
 const METRICS = [
@@ -44,6 +44,45 @@ function getErrorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback
 }
 
+function PatientSearch({ patients, selectedPatientId, disabled, onSelect }: {
+  patients: PatientRecord[]
+  selectedPatientId: string
+  disabled: boolean
+  onSelect: (patientId: string) => void
+}) {
+  const selected = patients.find(item => item.id === selectedPatientId)
+  const selectedLabel = selected ? `${selected.name} (${selected.patient_code})` : ''
+  const [query, setQuery] = useState(selectedLabel)
+  const options = patients.map(item => ({
+    id: item.id,
+    label: `${item.name} (${item.patient_code})`,
+  }))
+
+  return <label className="long-select-field">
+    <span>Patient</span>
+    <input
+      className="select"
+      type="text"
+      aria-label="Patient"
+      aria-autocomplete="list"
+      list="patient-search-options"
+      value={query}
+      placeholder={patients.length ? 'Search patients...' : 'No registered patients yet'}
+      disabled={disabled}
+      onChange={event => {
+        const nextQuery = event.target.value
+        setQuery(nextQuery)
+        const match = options.find(option => option.label === nextQuery)
+        if (match) onSelect(match.id)
+      }}
+      onBlur={() => setQuery(selectedLabel)}
+    />
+    <datalist id="patient-search-options">
+      {options.map(option => <option key={option.id} value={option.label} />)}
+    </datalist>
+  </label>
+}
+
 export default function LongitudinalPage() {
   return <Suspense fallback={<div className="empty" role="status">Loading wound progress…</div>}>
     <LongitudinalContent />
@@ -59,6 +98,7 @@ function LongitudinalContent() {
   const [showNewWound, setShowNewWound] = useState(false)
   const [woundLabel, setWoundLabel] = useState('')
   const [woundLocation, setWoundLocation] = useState('')
+  const [editingWoundLabel, setEditingWoundLabel] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
   const [showObservationForm, setShowObservationForm] = useState(false)
@@ -109,6 +149,24 @@ function LongitudinalContent() {
     }
   }
 
+  const saveWoundLabel = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!editingWoundLabel?.trim() || busy) return
+    setBusy(true)
+    setNotice(null)
+    try {
+      await data.updateWound(editingWoundLabel.trim())
+      setEditingWoundLabel(null)
+      setNotice({ text: 'Tracked wound name updated.', error: false })
+    } catch (error) {
+      if (!data.handleAuthError(error, 'Could not update wound name.')) {
+        setNotice({ text: getErrorMessage(error, 'Could not update wound name.'), error: true })
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const assignScan = async (scanId: string) => {
     setNotice(null)
     try {
@@ -118,6 +176,43 @@ function LongitudinalContent() {
       if (!data.handleAuthError(error, 'Could not assign scan.')) {
         setNotice({ text: getErrorMessage(error, 'Could not assign scan.'), error: true })
       }
+    }
+  }
+
+  const unassignScan = async (scanId: string, scanLabel: string) => {
+    if (!wound || !window.confirm(
+      `Remove ${scanLabel} from "${wound.label}"? The scan and its measurements will be kept as unassigned.`
+    )) return
+    setBusy(true)
+    setNotice(null)
+    try {
+      await data.unassignScan(scanId)
+      setNotice({ text: `${scanLabel} is now unassigned. Its scan data was kept.`, error: false })
+    } catch (error) {
+      if (!data.handleAuthError(error, 'Could not unassign scan.')) {
+        setNotice({ text: getErrorMessage(error, 'Could not unassign scan.'), error: true })
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const deleteWound = async () => {
+    if (!wound || busy || !window.confirm(
+      `Delete the "${wound.label}" track? Its scans will become unassigned, and its clinical notes will be retained.`
+    )) return
+    setBusy(true)
+    setNotice(null)
+    try {
+      await data.deleteWound()
+      setEditingWoundLabel(null)
+      setNotice({ text: `Deleted the "${wound.label}" track. Its scans are now unassigned.`, error: false })
+    } catch (error) {
+      if (!data.handleAuthError(error, 'Could not delete wound track.')) {
+        setNotice({ text: getErrorMessage(error, 'Could not delete wound track.'), error: true })
+      }
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -189,34 +284,42 @@ function LongitudinalContent() {
 
         <section className="card long-selector-card" aria-label="Select patient and tracked wound">
           <div className="selection-row">
-            <label className="long-select-field">
-              <span>Patient</span>
-              <select className="select" value={data.selectedPatientId}
-                onChange={event => { setDetailScanId(''); data.selectPatient(event.target.value) }}
-                disabled={data.loading || data.patients.length === 0}>
-                {data.patients.length === 0
-                  ? <option value="">No registered patients yet</option>
-                  : data.patients.map(item => <option key={item.id} value={item.id}>{item.name} ({item.patient_code})</option>)}
-              </select>
-            </label>
+            <PatientSearch
+              key={`${data.selectedPatientId}:${patient?.name || ''}:${patient?.patient_code || ''}`}
+              patients={data.patients}
+              selectedPatientId={data.selectedPatientId}
+              disabled={data.loading || data.patients.length === 0}
+              onSelect={patientId => { setDetailScanId(''); data.selectPatient(patientId) }}
+            />
             <label className="long-select-field">
               <span>Tracked wound</span>
               <select className="select" value={data.selectedWoundId}
-                onChange={event => { setDetailScanId(''); data.selectWound(event.target.value) }}
+                onChange={event => { setDetailScanId(''); setEditingWoundLabel(null); data.selectWound(event.target.value) }}
                 disabled={!data.selectedPatientId || data.wounds.length === 0}>
                 <option value="">Unassigned scans</option>
                 {data.wounds.map(item => <option key={item.id} value={item.id}>
-                  {item.label} · {item.assessment_count} {item.assessment_count === 1 ? 'scan' : 'scans'}
+                  {item.label}
                 </option>)}
               </select>
             </label>
-            <button type="button" className="btn btn-secondary" disabled={!data.selectedPatientId}
-              onClick={() => setShowNewWound(value => !value)}>
-              {showNewWound ? 'Cancel' : '＋ New wound'}
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={data.refresh} disabled={data.loading}>
-              <Icon name="refresh" size={15} /> Refresh
-            </button>
+            <div className="track-actions">
+              <button type="button" className="btn btn-secondary" disabled={!data.selectedPatientId || busy}
+                onClick={() => setShowNewWound(value => !value)}>
+                {showNewWound ? 'Cancel' : '＋ New wound'}
+              </button>
+              {wound && <>
+                <button type="button" className="btn btn-secondary" disabled={busy}
+                  onClick={() => setEditingWoundLabel(wound.label)}>
+                  Edit name
+                </button>
+                <button type="button" className="btn btn-danger" disabled={busy} onClick={deleteWound}>
+                  Delete track
+                </button>
+              </>}
+              <button type="button" className="btn btn-secondary" onClick={data.refresh} disabled={data.loading || busy}>
+                <Icon name="refresh" size={15} /> Refresh
+              </button>
+            </div>
           </div>
           {showNewWound && <form className="new-wound-form" onSubmit={submitWound}>
             <input className="input" placeholder="Wound label" value={woundLabel}
@@ -225,6 +328,19 @@ function LongitudinalContent() {
               onChange={event => setWoundLocation(event.target.value)} />
             <button type="submit" className="btn btn-primary" disabled={busy || woundLabel.trim().length < 2}>
               {busy ? 'Saving…' : 'Create wound'}
+            </button>
+          </form>}
+          {editingWoundLabel !== null && <form className="new-wound-form edit-wound-form" onSubmit={saveWoundLabel}>
+            <label className="long-select-field">
+              <span>Tracked wound name</span>
+              <input className="input" value={editingWoundLabel}
+                onChange={event => setEditingWoundLabel(event.target.value)} minLength={2} maxLength={120} required />
+            </label>
+            <button type="submit" className="btn btn-primary" disabled={busy || editingWoundLabel.trim().length < 2}>
+              {busy ? 'Saving…' : 'Save name'}
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => setEditingWoundLabel(null)} disabled={busy}>
+              Cancel
             </button>
           </form>}
           {data.selectedWoundId && data.unassignedScans.length > 0 && <div className="unassigned-row">
@@ -278,19 +394,6 @@ function LongitudinalContent() {
                 </div>
                 <MetricTrendChart scans={historyScans} metric={metric} selectedScanId={detailScanId}
                   onSelectScan={setDetailScanId} />
-                {selectedScan && <div className="scan-detail-panel" aria-live="polite">
-                  <div><strong>Scan {selectedScan.visit_number} · {formatShortDate(selectedScan.assessment_date)}</strong>
-                    <span>{selectedScan.calibration_status === 'calibrated' ? 'Calibrated' : 'Physical measurements unavailable — uncalibrated'}</span>
-                  </div>
-                  <p>Volume {formatMeasurement(measurementValue(scanMeasurements(selectedScan), 'volume_cm3'), 'cm³')}
-                    {' · '}Surface area {formatMeasurement(measurementValue(scanMeasurements(selectedScan), 'surface_area_cm2'), 'cm²')}
-                    {' · '}Maximum depth {formatMeasurement(measurementValue(scanMeasurements(selectedScan), 'max_depth_mm'), 'mm')}</p>
-                  {selectedScan.status === 'rendered' ? <div className="scan-detail-actions">
-                    <Link className="btn btn-secondary" href={standaloneHref('viewer', selectedScan.scan_id, returnTo)}>Open 3D scan</Link>
-                    <Link className="btn btn-secondary" href={standaloneHref('tissue', selectedScan.scan_id, returnTo)}>Tissue composition</Link>
-                    <a className="btn btn-secondary" href={scanUrls.reportPdf(selectedScan.scan_id)}>Scan report</a>
-                  </div> : <span>Detailed results are available after scan processing completes.</span>}
-                </div>}
               </section>
 
               <section className="overview-section scan-history" aria-label="Scan history">
@@ -320,8 +423,25 @@ function LongitudinalContent() {
                         {' · '}{assessment.scale_calibrated ? 'Calibrated' : 'Uncalibrated'}
                       </span>
                       <button type="button" className="history-detail" onClick={() => setDetailScanId(assessment.scan_id)}>Details</button>
+                      <button type="button" className="history-unassign" disabled={busy}
+                        onClick={() => unassignScan(assessment.scan_id, `Scan ${assessment.visit_number}`)}>
+                        Unassign
+                      </button>
                     </li>
                   })}</ol>}
+                {selectedScan && <div className="scan-detail-panel" aria-live="polite">
+                  <div><strong>Scan {selectedScan.visit_number} · {formatShortDate(selectedScan.assessment_date)}</strong>
+                    <span>{selectedScan.calibration_status === 'calibrated' ? 'Calibrated' : 'Physical measurements unavailable — uncalibrated'}</span>
+                  </div>
+                  <p>Volume {formatMeasurement(measurementValue(scanMeasurements(selectedScan), 'volume_cm3'), 'cm³')}
+                    {' · '}Surface area {formatMeasurement(measurementValue(scanMeasurements(selectedScan), 'surface_area_cm2'), 'cm²')}
+                    {' · '}Maximum depth {formatMeasurement(measurementValue(scanMeasurements(selectedScan), 'max_depth_mm'), 'mm')}</p>
+                  {selectedScan.status === 'rendered' ? <div className="scan-detail-actions">
+                    <Link className="btn btn-secondary" href={standaloneHref('viewer', selectedScan.scan_id, returnTo)}>Open 3D scan</Link>
+                    <Link className="btn btn-secondary" href={standaloneHref('tissue', selectedScan.scan_id, returnTo)}>Tissue composition</Link>
+                    <a className="btn btn-secondary" href={scanUrls.reportPdf(selectedScan.scan_id)}>Scan report</a>
+                  </div> : <span>Detailed results are available after scan processing completes.</span>}
+                </div>}
               </section>
 
               <section className="overview-section observation-section" aria-label="Clinical observations">

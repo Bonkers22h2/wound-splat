@@ -252,6 +252,14 @@ export const longitudinalApi = {
   updateWound: (woundId, payload) =>
     jsonPatch(`/longitudinal/wounds/${woundId}`, payload),
 
+  /** @param {string} woundId */
+  deleteWound: (woundId) =>
+    requestJson(`/longitudinal/wounds/${woundId}`, { method: 'DELETE' }),
+
+  /** @param {string} woundId @param {string} scanId */
+  unassignScan: (woundId, scanId) =>
+    requestJson(`/longitudinal/wounds/${woundId}/scans/${scanId}`, { method: 'DELETE' }),
+
   /**
    * @param {string} woundId
    * @param {string} scanId
