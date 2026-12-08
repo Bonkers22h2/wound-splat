@@ -224,6 +224,27 @@ class AuthSession(Base):
     doctor = relationship("Doctor", back_populates="sessions")
 
 
+class PatientAccessCode(Base):
+    __tablename__ = "patient_access_codes"
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    patient_id = Column(String, ForeignKey("patients.id"), nullable=False, index=True)
+    token_hash = Column(String, unique=True, nullable=False, index=True)
+    expires_at = Column(DateTime, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    redeemed_at = Column(DateTime, nullable=True)
+    revoked_at = Column(DateTime, nullable=True)
+
+
+class PatientPortalSession(Base):
+    __tablename__ = "patient_portal_sessions"
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    patient_id = Column(String, ForeignKey("patients.id"), nullable=False, index=True)
+    token_hash = Column(String, unique=True, nullable=False, index=True)
+    expires_at = Column(DateTime, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    revoked_at = Column(DateTime, nullable=True)
+
+
 class DoctorObservation(Base):
     """Clinician-recorded note attached to a wound and optionally a single visit.
 

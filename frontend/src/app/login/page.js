@@ -156,7 +156,7 @@ function LoginContent() {
             </p>
             <p className="helper">
               Checking scans as a patient?{' '}
-              <Link href="/patient" className="auth-inline-link">Enter patient code</Link>
+              <Link href="/patient" className="auth-inline-link">Enter one-time access code</Link>
             </p>
           </div>
         </div>

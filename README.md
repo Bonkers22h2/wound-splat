@@ -238,8 +238,10 @@ npm run dev
 
 Open the app at **http://localhost:3000**
 
-- **Patient Portal** (`/patient`) — patients log in with a patient code, upload a wound video, view scan status, 3D model, and report
-- **Clinical Admin** (`/admin`) — view processing queue, register new patients
+- **Patient Portal** (`/patient`) — patients redeem a clinic-issued one-time access code, upload a wound video, view scan status, 3D model, and report
+- **Clinical Admin** (`/admin`) — view processing queue, register patients, and generate patient access codes
+
+Clinicians generate a patient access code from the patient record. The code is shown once, remains valid until redeemed or revoked, and expires after 24 hours by default. Redeeming it creates a separate patient session (7 days by default); patient sessions do not grant access to clinician routes. Configure the expiry periods with `PATIENT_ACCESS_CODE_TTL_HOURS` and `PATIENT_PORTAL_SESSION_TTL_HOURS`. Set `COOKIE_SECURE=true` when serving the application over HTTPS.
 
 ---
 

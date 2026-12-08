@@ -16,7 +16,6 @@ import {
 const NAV_ITEMS = [
   { href: '/dashboard', label: 'Dashboard' },
   { href: '/longitudinal', label: 'Longitudinal' },
-  { href: '/patient', label: 'Patient Portal' },
   { href: '/admin', label: 'Clinical Workspace' },
 ]
 

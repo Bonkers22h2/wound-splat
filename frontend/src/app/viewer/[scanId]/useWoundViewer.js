@@ -15,7 +15,7 @@ const DEFAULT_CAMERA_Z = 22
  * are toggled on. All views share one rotation group so the orientation
  * buttons affect them equally.
  */
-export default function useWoundViewer(scanId) {
+export default function useWoundViewer(scanId, patientPortal = false) {
   const mountRef = useRef(null)
   const groupRef = useRef(null) // rotation group shared by all views
   const pointsRef = useRef(null) // wound point-cloud object (default view)
@@ -85,7 +85,7 @@ export default function useWoundViewer(scanId) {
       scene.add(grid)
 
       new PLYLoader().load(
-        scanUrls.ply(scanId),
+        scanUrls.ply(scanId, false, patientPortal),
         (geometry) => {
           if (disposed) { geometry.dispose(); return }
           geometry.computeVertexNormals()
@@ -190,7 +190,7 @@ export default function useWoundViewer(scanId) {
         renderer.domElement.remove()
       }
     }
-  }, [scanId])
+  }, [scanId, patientPortal])
 
   // Show whichever point cloud the fullScene flag selects (used when leaving
   // the mesh/splat views, so "Show Points" returns to what the user had).
@@ -216,7 +216,7 @@ export default function useWoundViewer(scanId) {
     const { PLYLoader } = await import('three/examples/jsm/loaders/PLYLoader.js')
     if (groupRef.current !== group) return
     new PLYLoader().load(
-      scanUrls.ply(scanId, true),
+      scanUrls.ply(scanId, true, patientPortal),
       (geometry) => {
         if (groupRef.current !== group) { geometry.dispose(); return }
         const material = new THREE.PointsMaterial({
@@ -282,7 +282,7 @@ export default function useWoundViewer(scanId) {
     const { PLYLoader } = await import('three/examples/jsm/loaders/PLYLoader.js')
     if (groupRef.current !== group) return
     new PLYLoader().load(
-      scanUrls.mesh(scanId),
+      scanUrls.mesh(scanId, patientPortal),
       (geometry) => {
         if (groupRef.current !== group) { geometry.dispose(); return }
         geometry.computeVertexNormals()
@@ -337,7 +337,7 @@ export default function useWoundViewer(scanId) {
     const owner = splatOwnerRef.current
     owner.track(dropIn)
     try {
-      await dropIn.addSplatScene(scanUrls.splat(scanId), {
+      await dropIn.addSplatScene(scanUrls.splat(scanId, patientPortal), {
         // Our endpoint URL ends in /splat (not .ply), so the library can't sniff
         // the format from the extension — tell it explicitly this is a 3DGS .ply.
         format: GS.SceneFormat.Ply,

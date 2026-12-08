@@ -48,7 +48,8 @@ export function ReviewContent({ patient, scans, preferredScanId = '', baselineId
 
   if (!b) return <section className="analysis-card empty">
     <strong>No completed scans</strong><p>Upload a video, then wait for reconstruction to finish.</p>
-    <Link href={`/patient?patient=${encodeURIComponent(patient.id)}&tab=upload`} className="btn btn-primary">Upload a scan</Link>
+    <p>Patients can upload a recording from their portal after receiving a clinic-issued access code.</p>
+    <Link href="/admin?tab=patients" className="btn btn-primary">Manage patient access</Link>
   </section>
 
   return <div className={styles.review}>
