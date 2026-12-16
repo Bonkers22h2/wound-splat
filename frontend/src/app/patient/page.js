@@ -44,6 +44,7 @@ function PatientPortal() {
   const [openRetry, setOpenRetry] = useState(0)
   const historyLoader = useRef(null)
   const [uploading, setUploading] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState(null)
   const [message, setMessage] = useState('')
   const [messageIsError, setMessageIsError] = useState(false)
   const [logoutError, setLogoutError] = useState('')
@@ -55,6 +56,7 @@ function PatientPortal() {
   const tab = ['overview', 'history', 'upload', 'profile'].includes(params.get('tab')) ? params.get('tab') : 'overview'
   const setTab = value => router.push(`/patient?${new URLSearchParams({ tab: value })}`, { scroll: false })
   const fileRef = useRef()
+  const captureRef = useRef()
 
   useEffect(() => {
     let active = true
@@ -132,6 +134,7 @@ function PatientPortal() {
 
   const handleFileChange = (event) => {
     setSelectedFile(event.target.files[0] || null)
+    setUploadProgress(null)
     setMessage('')
     setMessageIsError(false)
   }
@@ -141,16 +144,18 @@ function PatientPortal() {
   const handleSubmit = async () => {
     if (!canSubmit) return
     setUploading(true)
+    setUploadProgress(0)
     setMessage('')
     try {
       const reference = referenceObject === NO_REFERENCE ? null : referenceObject
-      const data = await patientPortalApi.upload(selectedFile, reference)
+      const data = await patientPortalApi.upload(selectedFile, reference, setUploadProgress)
       if (data.scan_id) {
         setMessageIsError(false)
         setMessage('Video uploaded successfully. Processing has started.')
         setSelectedFile(null)
         setReferenceObject('')
         if (fileRef.current) fileRef.current.value = ''
+        if (captureRef.current) captureRef.current.value = ''
         loadScans()
       } else {
         setMessageIsError(true)
@@ -161,6 +166,7 @@ function PatientPortal() {
       setMessage(err.message || 'Upload failed. Please try again.')
     } finally {
       setUploading(false)
+      setUploadProgress(null)
     }
   }
 
@@ -180,21 +186,25 @@ function PatientPortal() {
   }, [step, patientId])
 
   if (step === 'loading' || step === 'error') return <main className="page"><div className="page-container">
-    <p role={step === 'error' ? 'alert' : 'status'}>{step === 'loading' ? 'Loading patient…' : message}</p>
-    {step === 'error' && <button className="btn btn-secondary" onClick={() => { setStep('loading'); setOpenRetry(value => value + 1) }}>Retry</button>}
-    <Link className="btn btn-secondary" href="/patient">Enter a new access code</Link>
+    <div className="empty session-status-fallback">
+      <p role={step === 'error' ? 'alert' : 'status'}>{step === 'loading' ? 'Loading patient…' : message}</p>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '10px' }}>
+        {step === 'error' && <button type="button" className="btn btn-secondary" onClick={() => { setStep('loading'); setOpenRetry(value => value + 1) }}>Retry</button>}
+        <Link className="btn btn-secondary" href="/patient">Enter a new access code</Link>
+      </div>
+    </div>
   </div></main>
 
   if (step === 'login') return (
-    <main className="auth-shell">
+    <main className="auth-shell auth-entry">
       <section className="auth-panel">
         <div className="auth-form-wrap">
           <div className="auth-topbar">
-            <Link href="/patient" className="auth-back-link">
+            <Link href="/login" className="auth-back-link">
               <Icon name="arrowLeft" size={15} />
-              <span>Patient portal</span>
+              <span>Clinician sign in</span>
             </Link>
-            <Link href="/" className="auth-mobile-brand">
+            <Link href="/patient" className="auth-mobile-brand">
               <span className="brand-mark brand-mark-sm" aria-hidden="true">
                 <Image src="/wound-splat-logo.png" alt="" fill sizes="32px" />
               </span>
@@ -218,6 +228,9 @@ function PatientPortal() {
                 onChange={e => { setAccessCode(e.target.value); setMessage(''); setMessageIsError(false) }}
                 placeholder="e.g. ABCD-EFGH-JKLM-NPQR"
                 autoComplete="one-time-code"
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
               />
             </div>
             <button type="submit" className="btn btn-primary btn-block" disabled={!accessCode.trim() || redeeming}>
@@ -273,11 +286,20 @@ function PatientPortal() {
   const latest = scans[0]
   return (
       <>
-      <header style={{ background: 'var(--surface)', borderBottom: '1px solid var(--border)', padding: '12px 24px' }}>
-        <div style={{ maxWidth: '1200px', margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '16px' }}>
-          <strong>Wound-Splat · Patient Portal</strong>
-          <button type="button" className="btn btn-secondary" onClick={handleLogout}>Log out</button>
+      <header className="patient-portal-header">
+        <div className="patient-portal-brand">
+          <span className="brand-mark brand-mark-sm" aria-hidden="true">
+            <Image src="/wound-splat-logo.png" alt="" fill sizes="30px" />
+          </span>
+          <div className="patient-portal-brand-text">
+            <strong>Wound-Splat</strong>
+            <span>Patient Portal</span>
+          </div>
         </div>
+        <button type="button" className="btn btn-secondary" onClick={handleLogout}>
+          <Icon name="logout" size={15} />
+          Log out
+        </button>
       </header>
       <main className="page">
         <div className="page-container">
@@ -381,12 +403,36 @@ function PatientPortal() {
                     <div className="upload-icon">
                       <Icon name={selectedFile ? 'check' : 'upload'} size={20} />
                     </div>
-                    <strong style={{ fontSize: '14px', marginBottom: '5px' }}>{selectedFile ? selectedFile.name : 'Choose a wound video'}</strong>
-                    <span className="helper">{selectedFile ? `${(selectedFile.size / 1024 / 1024).toFixed(1)} MB · Click to change` : 'MP4 or MOV · up to 100 MB'}</span>
-                    <input ref={fileRef} type="file" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v" onChange={handleFileChange} style={{ display: 'none' }} />
+                    <strong style={{ fontSize: '14px', marginBottom: '5px', overflowWrap: 'anywhere' }}>
+                      {selectedFile ? selectedFile.name : 'Choose a wound video'}
+                    </strong>
+                    <span className="helper">
+                      {selectedFile ? `${(selectedFile.size / 1024 / 1024).toFixed(1)} MB · Tap to change` : 'MP4 or MOV · up to 100 MB'}
+                    </span>
+                    <input ref={fileRef} type="file" accept="video/*,.mp4,.mov,.m4v" onChange={handleFileChange} style={{ display: 'none' }} />
+                    <input ref={captureRef} type="file" accept="video/*" capture="environment" onChange={handleFileChange} style={{ display: 'none' }} />
                   </div>
-                  <button type="button" className="btn btn-primary btn-block" style={{ marginTop: '16px' }} onClick={handleSubmit} disabled={!canSubmit}>
-                    {uploading ? 'Uploading…' : 'Submit scan'}
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' }}>
+                    <button type="button" className="btn btn-secondary" style={{ flex: '1 1 140px' }} onClick={() => captureRef.current?.click()} disabled={uploading}>
+                      <Icon name="camera" size={16} />
+                      Record video
+                    </button>
+                    <button type="button" className="btn btn-secondary" style={{ flex: '1 1 140px' }} onClick={() => fileRef.current?.click()} disabled={uploading}>
+                      <Icon name="upload" size={16} />
+                      Choose from library
+                    </button>
+                  </div>
+                  {uploading && uploadProgress !== null && (
+                    <div style={{ marginTop: '12px' }} aria-live="polite">
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '4px' }}>
+                        <span>Uploading video…</span>
+                        <span className="tabular">{uploadProgress}%</span>
+                      </div>
+                      <div className="progress-bar"><div style={{ width: `${uploadProgress}%` }} /></div>
+                    </div>
+                  )}
+                  <button type="button" className="btn btn-primary btn-block" style={{ marginTop: '14px' }} onClick={handleSubmit} disabled={!canSubmit}>
+                    {uploading ? (uploadProgress !== null ? `Uploading (${uploadProgress}%)…` : 'Uploading…') : 'Submit scan'}
                   </button>
                   {message && <div className={`notice ${messageIsError ? 'notice-error' : 'notice-success'}`} role={messageIsError ? 'alert' : 'status'} style={{ marginTop: '12px' }}>{message}</div>}
                 </div>
@@ -443,7 +489,7 @@ function ScanTable({ scans, returnTo, label }) {
 
   return (
     <>
-      <div className="table-wrap">
+      <div className="table-wrap desktop-table-only">
         <table className="table">
           <thead>
             <tr><th>Video</th><th>Status</th><th>Date</th><th>Action</th></tr>
@@ -466,6 +512,24 @@ function ScanTable({ scans, returnTo, label }) {
             ))}
           </tbody>
         </table>
+      </div>
+      <div className="mobile-cards-only" style={{ padding: '12px' }}>
+        {pageScans.map(scan => (
+          <article key={scan.id} className="mobile-record-card">
+            <div className="mobile-record-head">
+              <strong className="mobile-record-title">{scan.video_filename}</strong>
+              <span className={`status status-${scan.status}`}>{scan.status}</span>
+            </div>
+            <div className="mobile-record-meta">{new Date(scan.created_at).toLocaleString()}</div>
+            <ScanFailure scan={scan} />
+            {scan.status === 'rendered' && (
+              <div className="mobile-record-actions">
+                <Link href={standaloneHref('viewer', scan.id, returnTo)} className="btn btn-primary">View 3D</Link>
+                <a href={`/api/patient-portal/reports/${encodeURIComponent(scan.id)}/pdf`} className="btn btn-secondary">Download PDF</a>
+              </div>
+            )}
+          </article>
+        ))}
       </div>
       {pageCount > 1 && (
         <div style={{ display: 'flex', borderTop: '1px solid var(--border)', padding: '12px 16px' }}>

@@ -1,6 +1,7 @@
 /* Pre-merge comparison design, scoped to this page so other screens keep their redesign. */
 .page {
   min-height: calc(100vh - 72px);
+  min-height: calc(100dvh - 72px);
   background: #F8FAFC;
   color: #0F172A;
 }
@@ -71,8 +72,8 @@
 }
 .page :global(.timeline-stop) { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
 .page :global(.timeline-node) {
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   border: 2px solid #CBD5E1;
   border-radius: 50%;
   background: white;
@@ -87,9 +88,9 @@
 .page :global(.timeline-line) {
   position: absolute;
   height: 2px;
-  width: calc(100% - 32px);
-  left: -50%;
-  top: 15px;
+  width: calc(100% - 36px);
+  left: calc(-50% + 18px);
+  top: 17px;
   background: #CBD5E1;
 }
 .page :global(.timeline-meta) { display: flex; flex-direction: column; margin-top: 7px; min-width: 0; }
@@ -293,26 +294,48 @@
   .page :global(.analysis-grid) { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
-  .page :global(.longitudinal-container) { padding: 20px 14px 40px; }
+  .page :global(.longitudinal-container) { padding: 18px 14px calc(40px + env(safe-area-inset-bottom)); }
   .page :global(.long-header) { align-items: flex-start; }
   .page :global(.patient-chip) { display: none; }
   .page :global(.timeline-bar) { padding: 12px; }
-  .page :global(.timeline-track) { overflow-x: auto; }
+  .page :global(.timeline-track) { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .page :global(.timeline-stop) { min-width: 150px; }
+  .page :global(.timeline-node) { width: 44px; height: 44px; }
+  .page :global(.timeline-line) { top: 21px; }
+  .page :global(.timeline-meta > span),
+  .page :global(.mini-status),
+  .page :global(.rate),
+  .page :global(.scan-selectors label > span),
+  .page :global(.section-kicker),
+  .page :global(.measurement-head),
+  .page :global(.measurement-row small),
+  .page :global(.delta),
+  .page :global(.delta-percent),
+  .page :global(.tissue-column-title span),
+  .page :global(.tissue-bar-label),
+  .page :global(.coverage),
+  .page :global(.tissue-empty p),
+  .page :global(.disclaimer strong),
+  .page :global(.disclaimer p) { font-size: 12px; }
   .page :global(.scan-selectors) { grid-template-columns: 1fr; }
-  .page :global(.swap-button) { width: 38px; margin: 0 auto; }
+  .page :global(.scan-selectors select),
+  .page :global(.select),
+  .page :global(.input) { font-size: 16px; min-height: 44px; height: 44px; }
+  .page :global(textarea.input) { height: auto; min-height: 92px; padding: 10px 12px; }
+  .page :global(.btn) { font-size: 14px; min-height: 44px; }
+  .page :global(.swap-button) { width: 44px; height: 44px; margin: 0 auto; }
   .page :global(.comparison-toolbar) { height: auto; align-items: flex-start; }
-  .page :global(.view-tabs) { width: 100%; overflow-x: auto; }
-  .page :global(.view-tabs button) { white-space: nowrap; }
+  .page :global(.view-tabs) { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .page :global(.view-tabs button) { white-space: nowrap; min-height: 40px; font-size: 13px; }
   .page :global(.toolbar-status) { display: none; }
-  .page :global(.measurement-row) { grid-template-columns: 1.25fr .7fr .7fr; }
-  .page :global(.measurement-row > :nth-child(4)) { grid-column: 2 / 4; margin: 5px 0 8px; }
+  .page :global(.measurement-row) { grid-template-columns: 1.25fr .75fr .75fr; padding: 10px 12px; gap: 4px 8px; }
+  .page :global(.measurement-row > :nth-child(4)) { grid-column: 1 / -1; margin: 4px 0 2px; }
   .page :global(.measurement-head > :nth-child(4)) { display: none; }
   .page :global(.tissue-comparison) { grid-template-columns: 1fr; }
   .page :global(.tissue-column + .tissue-column) { border-left: 0; border-top: 1px solid #E2E8F0; }
   .page :global(.legend) { display: none; }
   .page :global(.clinical-footer) { grid-template-columns: 1fr; }
-  .page :global(.export-button) { width: 100%; }
+  .page :global(.export-button) { width: 100%; min-height: 44px; font-size: 13px; }
 }
 
 .page {
@@ -370,6 +393,14 @@
   color: var(--text);
   font-size: 12px;
 }
+.page :global(.unassigned-row .btn) {
+  white-space: normal;
+  text-align: left;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  height: auto;
+  padding: 8px 12px;
+}
 .page :global(.monitor-tabs) {
   display: flex;
   gap: 22px;
@@ -379,7 +410,8 @@
 .page :global(.monitor-tabs button) {
   border: 0;
   border-bottom: 2px solid transparent;
-  padding: 0 2px 11px;
+  min-height: 44px;
+  padding: 8px 4px 11px;
   background: transparent;
   color: var(--text);
   font-size: 14px;
@@ -427,6 +459,21 @@
 .page :global(.metric-plot circle) { cursor: pointer; }
 .page :global(.metric-plot circle:focus-visible) { outline: 2px solid #0284C7; outline-offset: 3px; }
 .page :global(.trend-chart > .helper) { margin-top: 12px; }
+.page :global(.trend-selected-readout) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: #F8FAFC;
+  font-size: 13px;
+}
+.page :global(.trend-selected-readout strong) { color: var(--heading); }
+.page :global(.trend-selected-readout span) { color: var(--text); }
 .page :global(.trend-chart .empty) { padding: 24px 12px; color: var(--muted); text-align: center; }
 .page :global(.trend-values) { margin-top: 10px; color: var(--text); font-size: 12px; }
 .page :global(.trend-values summary) { cursor: pointer; }
@@ -473,9 +520,18 @@
   border: 0;
   background: none;
   color: var(--teal);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 6px;
   cursor: pointer;
+}
+.page :global(.observation-edit-actions) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
 }
 .page :global(.observation-form) {
   display: grid;
@@ -510,9 +566,9 @@
 .page :global(.observation-footer details > p span) { color: var(--muted); }
 .page :global(.observation-item > p) { margin: 8px 0; color: var(--heading); font-size: 13px; line-height: 1.55; white-space: pre-wrap; }
 .page :global(.observation-scans) { display: block; margin: 7px 0; font-size: 11px; }
-.page :global(.observation-footer) { display: flex; align-items: flex-start; gap: 12px; }
-.page :global(.observation-footer details) { color: var(--text); font-size: 11px; }
-.page :global(.observation-footer details summary) { cursor: pointer; }
+.page :global(.observation-footer) { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.page :global(.observation-footer details) { color: var(--text); font-size: 12px; }
+.page :global(.observation-footer details summary) { cursor: pointer; padding: 6px 0; min-height: 36px; display: inline-flex; align-items: center; }
 .page :global(.observation-footer details > p) { display: grid; gap: 4px; max-width: 680px; padding: 8px 0 0 10px; white-space: pre-wrap; }
 .page :global(.long-disclaimer) { display: flex; gap: 9px; align-items: flex-start; margin: 16px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
 .page :global(.long-disclaimer svg) { flex: 0 0 auto; color: var(--teal); }
@@ -521,9 +577,29 @@
   .page :global(.scan-history li) { grid-template-columns: minmax(110px, 1fr) minmax(80px, .7fr) minmax(150px, 1fr) auto; }
   .page :global(.history-status) { grid-column: 1 / 4; }
 }
+@media (max-width: 760px) {
+  .page :global(.select),
+  .page :global(.input),
+  .page :global(.scan-selectors select) {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  .page :global(textarea.input) {
+    height: auto;
+    min-height: 92px;
+    padding: 10px 12px;
+    font-size: 16px;
+  }
+  .page :global(.btn) {
+    min-height: 44px;
+    font-size: 14px;
+  }
+}
 @media (max-width: 600px) {
   .page :global(.summary-grid) { gap: 8px; }
   .page :global(.summary-item) { padding: 12px; }
+  .page :global(.summary-item > span),
+  .page :global(.summary-item small) { font-size: 12px; }
   .page :global(.summary-item strong) { font-size: 18px; }
   .page :global(.overview-section) { padding: 13px; }
   .page :global(.section-heading) { align-items: flex-start; flex-direction: column; }
@@ -532,7 +608,7 @@
   .page :global(.scan-history li) { grid-template-columns: 1fr auto; gap: 6px; padding: 10px 0; }
   .page :global(.history-main), .page :global(.history-change), .page :global(.history-status) { grid-column: 1; }
   .page :global(.history-measurement) { grid-column: 2; grid-row: 1; }
-  .page :global(.history-detail) { grid-column: 2; grid-row: 2 / span 3; }
+  .page :global(.history-detail) { grid-column: 2; grid-row: 2 / span 3; align-self: center; }
   .page :global(.observation-form) { grid-template-columns: 1fr; }
   .page :global(.observation-form > *) { grid-column: 1 !important; }
   .page :global(.period-controls) { align-items: stretch; flex-direction: column; }

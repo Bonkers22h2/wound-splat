@@ -93,7 +93,8 @@ a {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 32px;
+  padding: 0 max(32px, env(safe-area-inset-right)) 0 max(32px, env(safe-area-inset-left));
+  padding-top: env(safe-area-inset-top);
   background: rgba(255, 255, 255, 0.96);
   border-bottom: 1px solid var(--border);
   box-shadow: 0 1px 16px rgba(21, 37, 34, 0.03);
@@ -189,6 +190,8 @@ a {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  max-width: 100%;
+  overflow: hidden;
   text-decoration: none;
   color: var(--heading);
   font-size: 13px;
@@ -197,6 +200,12 @@ a {
   border-radius: 999px;
   background: #F4F7F6;
   border: 1px solid var(--border);
+}
+
+.nav-user-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .nav-user-avatar {
@@ -233,8 +242,8 @@ a {
 
 .nav-menu-btn {
   display: none;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border: 1px solid var(--border);
   border-radius: 9px;
   background: white;
@@ -243,20 +252,45 @@ a {
   cursor: pointer;
 }
 
+.mobile-nav-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 48;
+  background: rgba(21, 37, 34, 0.38);
+  backdrop-filter: blur(2px);
+}
+
 .mobile-nav-drawer {
   display: none;
+  position: relative;
+  z-index: 51;
   flex-direction: column;
   gap: 6px;
-  padding: 14px 18px 18px;
+  max-height: calc(100dvh - 58px);
+  overflow-y: auto;
+  padding: 12px max(18px, env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
   background: rgba(255, 255, 255, 0.98);
   border-bottom: 1px solid var(--border);
   box-shadow: 0 14px 30px rgba(21, 37, 34, 0.08);
 }
 
+.mobile-nav-clinic {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 2px 12px 6px;
+}
+
 .mobile-nav-link {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
   text-decoration: none;
   color: var(--text);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
   padding: 10px 12px;
   border-radius: 8px;
@@ -279,16 +313,27 @@ a {
   gap: 8px;
 }
 
+.mobile-nav-auth .nav-user {
+  min-height: 44px;
+  padding: 6px 12px 6px 8px;
+}
+
 /* Page & Card Primitives */
 .page {
   min-height: calc(100vh - 70px);
+  min-height: calc(100dvh - 70px);
   background: var(--canvas);
 }
 
 .page-container {
   max-width: 1220px;
   margin: 0 auto;
-  padding: 34px 32px 60px;
+  padding: 34px max(32px, env(safe-area-inset-right)) calc(60px + env(safe-area-inset-bottom)) max(32px, env(safe-area-inset-left));
+}
+
+.session-status-fallback {
+  min-height: 50dvh;
+  gap: 14px;
 }
 
 .page-header {
@@ -488,6 +533,14 @@ a {
   font-size: 14px;
 }
 
+textarea.input {
+  height: auto;
+  min-height: 88px;
+  padding: 10px 13px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
 .input:focus,
 .select:focus {
   border-color: var(--teal);
@@ -530,16 +583,16 @@ a {
 }
 
 .password-wrap .input {
-  padding-right: 44px;
+  padding-right: 48px;
 }
 
 .password-toggle {
   position: absolute;
-  right: 5px;
+  right: 2px;
   top: 50%;
   transform: translateY(-50%);
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   border: 0;
   border-radius: 7px;
   background: transparent;
@@ -764,12 +817,14 @@ a {
   border: 0;
   background: transparent;
   color: var(--text);
-  min-height: 36px;
-  padding: 7px 13px;
+  min-height: 40px;
+  padding: 8px 13px;
   border-radius: 6px;
   cursor: pointer;
   font-size: 13px;
   font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .tab.active {
@@ -847,8 +902,8 @@ a {
   display: grid;
   place-items: center;
   cursor: pointer;
-  width: 18px;
-  height: 18px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
 }
 
@@ -1487,14 +1542,20 @@ a {
 /* 3D Viewer & Tissue Analysis */
 .viewer-shell {
   height: calc(100vh - 70px);
+  height: calc(100dvh - 70px);
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
   background: #101816;
 }
 
+.viewer-mobile-bar {
+  display: none;
+}
+
 .viewer-canvas {
   position: relative;
   min-width: 0;
+  touch-action: none;
   background: radial-gradient(circle at 50% 48%, #1A2926 0, #101816 72%);
 }
 
@@ -1533,6 +1594,7 @@ a {
   bottom: 18px;
   left: 50%;
   transform: translateX(-50%);
+  max-width: calc(100% - 24px);
   border: 1px solid rgba(223, 235, 230, 0.14);
   background: rgba(21, 37, 34, 0.85);
   color: #D8E3DF;
@@ -1540,6 +1602,140 @@ a {
   padding: 8px 14px;
   font-size: 12px;
   white-space: nowrap;
+  text-align: center;
+}
+
+.viewer-hint-touch {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .viewer-hint-desktop {
+    display: none;
+  }
+  .viewer-hint-touch {
+    display: inline;
+  }
+}
+
+/* Reusable Mobile Card & Modal Primitives */
+.desktop-table-only {
+  display: block;
+}
+
+.mobile-cards-only {
+  display: none;
+}
+
+.mobile-record-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #FFFFFF;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mobile-record-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mobile-record-title {
+  font-size: 14px;
+  font-weight: 750;
+  color: var(--heading);
+  overflow-wrap: anywhere;
+}
+
+.mobile-record-meta {
+  font-size: 12px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.mobile-record-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mobile-record-actions > .btn {
+  flex: 1 1 130px;
+  min-height: 44px;
+}
+
+.patient-portal-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: max(12px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) 12px max(24px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(10px);
+}
+
+.patient-portal-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.patient-portal-brand-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.patient-portal-brand-text strong {
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.patient-portal-brand-text span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(21, 37, 34, 0.56);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+}
+
+.modal-card {
+  width: min(100%, 520px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  padding: 22px;
+}
+
+.modal-code-box {
+  background: #F4F7F6;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+}
+
+.modal-code-value {
+  font-size: 18px;
+  letter-spacing: 1px;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .tissue-layout {
@@ -2084,7 +2280,8 @@ a {
 
 @media (max-width: 900px) {
   .app-nav {
-    padding: 0 18px;
+    padding: 0 max(18px, env(safe-area-inset-right)) 0 max(18px, env(safe-area-inset-left));
+    padding-top: env(safe-area-inset-top);
   }
   .nav-links {
     display: none;
@@ -2092,11 +2289,14 @@ a {
   .nav-menu-btn {
     display: grid;
   }
+  .mobile-nav-backdrop {
+    display: block;
+  }
   .mobile-nav-drawer {
     display: flex;
   }
   .page-container {
-    padding: 24px 18px 48px;
+    padding: 24px max(18px, env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
   }
   .grid-4 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2120,7 +2320,12 @@ a {
   }
   .auth-panel {
     min-height: 100vh;
-    padding: 28px 20px;
+    min-height: 100dvh;
+    justify-content: flex-start;
+    padding: calc(20px + env(safe-area-inset-top)) 18px calc(28px + env(safe-area-inset-bottom));
+  }
+  .auth-topbar {
+    margin-bottom: 20px;
   }
   .auth-mobile-brand {
     display: inline-flex;
@@ -2128,14 +2333,32 @@ a {
   .viewer-shell {
     grid-template-columns: 1fr;
     height: auto;
-    min-height: calc(100vh - 70px);
+    min-height: calc(100vh - 58px);
+    min-height: calc(100dvh - 58px);
+  }
+  .viewer-mobile-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: calc(8px + env(safe-area-inset-top)) 14px 8px;
+    background: #101816;
+    border-bottom: 1px solid rgba(223, 235, 230, 0.14);
+  }
+  .viewer-mobile-bar .btn {
+    min-height: 40px;
+    padding: 6px 12px;
+    font-size: 13px;
   }
   .viewer-canvas {
-    height: 58vh;
+    height: 60vh;
+    height: 60dvh;
+    min-height: 320px;
   }
   .viewer-panel {
     border-left: 0;
     border-top: 1px solid var(--border);
+    padding: 18px 16px calc(28px + env(safe-area-inset-bottom));
   }
   .tissue-layout {
     grid-template-columns: 1fr;
@@ -2143,6 +2366,43 @@ a {
 }
 
 @media (max-width: 760px) {
+  .app-nav {
+    height: 58px;
+    padding: 0 max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left));
+    padding-top: env(safe-area-inset-top);
+  }
+  .page {
+    min-height: calc(100vh - 58px);
+    min-height: calc(100dvh - 58px);
+  }
+  .input,
+  .select,
+  textarea.input,
+  .patient-records-controls > .input {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  .patient-records-controls > .input {
+    height: 44px;
+  }
+  .btn {
+    min-height: 44px;
+  }
+  .password-toggle {
+    width: 44px;
+    height: 44px;
+    right: 0;
+  }
+  .dashboard-pagination-button {
+    min-height: 40px;
+    min-width: 40px;
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+  .filter-chip button {
+    width: 34px;
+    height: 34px;
+  }
   .patient-records-header {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2155,6 +2415,19 @@ a {
     flex: 1 1 220px;
     width: auto;
   }
+  .patient-portal-header {
+    padding: max(10px, env(safe-area-inset-top)) 14px 10px;
+  }
+  .viewer-controls {
+    left: 10px;
+    top: 10px;
+  }
+  .viewer-hint {
+    bottom: 10px;
+    white-space: normal;
+    font-size: 11px;
+    padding: 6px 10px;
+  }
 }
 
 @media (max-width: 640px) {
@@ -2164,10 +2437,13 @@ a {
   }
   .grid-4 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
   .page-header {
     align-items: flex-start;
     flex-direction: column;
+    gap: 12px;
+    margin-bottom: 18px;
   }
   .page-title {
     font-size: 26px;
@@ -2175,6 +2451,26 @@ a {
   .tabs {
     width: 100%;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .tab {
+    min-height: 44px;
+    padding: 8px 14px;
+  }
+  .desktop-table-only {
+    display: none;
+  }
+  .mobile-cards-only {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .mobile-btn-block {
+    width: 100%;
   }
   .table th,
   .table td {
@@ -2218,6 +2514,55 @@ a {
     top: 52px;
     left: 14px;
     right: auto;
+  }
+  .dashboard-pagination {
+    width: 100%;
+    justify-content: space-between;
+    margin-left: 0;
+  }
+  .tissue-panel {
+    padding: 16px 14px;
+  }
+}
+
+@media (max-width: 430px) {
+  .page-container {
+    padding: 18px 14px calc(36px + env(safe-area-inset-bottom));
+  }
+  .card-header {
+    padding: 14px;
+    gap: 10px;
+  }
+  .card-body {
+    padding: 14px;
+  }
+  .metric-card {
+    padding: 12px 14px;
+    min-height: auto;
+  }
+  .metric-head {
+    font-size: 11px;
+  }
+  .metric-icon {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+  }
+  .metric-value {
+    margin-top: 8px;
+    font-size: 24px;
+  }
+  .metric-meta {
+    font-size: 11px;
+  }
+  .page-title {
+    font-size: 23px;
+  }
+  .auth-title {
+    font-size: 25px;
+  }
+  .modal-card {
+    padding: 16px;
   }
 }
 .auth-shell.auth-entry { min-height: 100vh; min-height: 100dvh; }

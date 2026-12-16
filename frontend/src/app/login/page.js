@@ -84,6 +84,10 @@ function LoginContent() {
                 id="login-email"
                 name="email"
                 type="email"
+                inputMode="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 autoComplete="email"
                 className={`input ${fieldError('email') ? 'input-error' : ''}`}
                 value={email}

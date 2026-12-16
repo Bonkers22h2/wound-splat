@@ -37,9 +37,20 @@ export default function ClinicalSessionBoundary({ children }) {
 
   if (isPublic) return children
   return <>
-    {state.phase !== 'ready' && <div className="empty" role="status">
-      {state.phase === 'error' ? <>Session could not be verified. <button className="btn btn-secondary" onClick={() => watcher.current?.check()}>Retry</button></> : 'Checking your session…'}
-    </div>}
+    {state.phase !== 'ready' && (
+      <div className="empty session-status-fallback" role="status">
+        {state.phase === 'error' ? (
+          <>
+            <p>Session could not be verified.</p>
+            <button type="button" className="btn btn-secondary" onClick={() => watcher.current?.check()}>
+              Retry
+            </button>
+          </>
+        ) : (
+          'Checking your session…'
+        )}
+      </div>
+    )}
     {/* Keep same-account in-progress selections during a focus check, but
         conceal them until verified. A different doctor gets a fresh subtree. */}
     {state.doctor && <div hidden={state.phase !== 'ready'}>
