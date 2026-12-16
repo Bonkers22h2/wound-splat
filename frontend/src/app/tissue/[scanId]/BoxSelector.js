@@ -42,7 +42,7 @@ export default function BoxSelector({ src, box, onChange, disabled, onInteractio
     }
   }
   const start = (event, mode) => {
-    if (disabled || !size || gesture.current || event.button !== 0) return
+    if (disabled || !size || gesture.current || event.isPrimary === false || (event.pointerType === 'mouse' && event.button !== 0)) return
     event.preventDefault()
     event.stopPropagation()
     event.currentTarget.setPointerCapture(event.pointerId)
@@ -95,21 +95,23 @@ export default function BoxSelector({ src, box, onChange, disabled, onInteractio
       <p id="selection-help">Drag on the photo to draw. Move the box or drag its corners to adjust it.</p>
       {!size && !failed && <p role="status">Loading wound photo…</p>}
       {failed && <p role="alert">The wound photo could not load. Return to the 3D model and check that the scan has finished, then reopen this page.</p>}
-      <div className={styles.frame}
-        onPointerDown={(event) => start(event, 'draw')}
-        onPointerMove={update} onPointerUp={(event) => finish(event)}
-        onPointerCancel={(event) => finish(event, true)}
-        onLostPointerCapture={(event) => finish(event, true)}>
-        <img ref={image} src={src} alt="Scan photo for selecting the wound" draggable={false}
-          onLoad={(event) => { setSize(imageNaturalSize(event.currentTarget)); setFailed(false) }}
-          onError={() => { setFailed(true); setSize(null); onChange(null) }} />
-        {rect && <div className={styles.box} style={rect}>
-          <button type="button" className={styles.move} aria-label="Move selection using arrow keys" aria-describedby="selection-help"
-            disabled={disabled} onPointerDown={(event) => start(event, 'move')} onKeyDown={(event) => keyboard(event)} />
-          {Object.entries(corners).map(([corner, label]) => <button key={corner} type="button"
-            className={`${styles.handle} ${styles[corner]}`} aria-label={`${label} corner: use arrow keys to resize`}
-            disabled={disabled} onPointerDown={(event) => start(event, corner)} onKeyDown={(event) => keyboard(event, corner)} />)}
-        </div>}
+      <div className={styles.frameWrap}>
+        <div className={styles.frame}
+          onPointerDown={(event) => start(event, 'draw')}
+          onPointerMove={update} onPointerUp={(event) => finish(event)}
+          onPointerCancel={(event) => finish(event, true)}
+          onLostPointerCapture={(event) => finish(event, true)}>
+          <img ref={image} src={src} alt="Scan photo for selecting the wound" draggable={false}
+            onLoad={(event) => { setSize(imageNaturalSize(event.currentTarget)); setFailed(false) }}
+            onError={() => { setFailed(true); setSize(null); onChange(null) }} />
+          {rect && <div className={styles.box} style={rect}>
+            <button type="button" className={styles.move} aria-label="Move selection using arrow keys" aria-describedby="selection-help"
+              disabled={disabled} onPointerDown={(event) => start(event, 'move')} onKeyDown={(event) => keyboard(event)} />
+            {Object.entries(corners).map(([corner, label]) => <button key={corner} type="button"
+              className={`${styles.handle} ${styles[corner]}`} aria-label={`${label} corner: use arrow keys to resize`}
+              disabled={disabled} onPointerDown={(event) => start(event, corner)} onKeyDown={(event) => keyboard(event, corner)} />)}
+          </div>}
+        </div>
       </div>
       <div className={styles.toolbar}>
         <button type="button" disabled={disabled || !box} onClick={() => { onChange(null); setNotice('Selection cleared.') }}>Reset selection</button>
@@ -118,7 +120,7 @@ export default function BoxSelector({ src, box, onChange, disabled, onInteractio
           right: Math.round(size.width * .75), bottom: Math.round(size.height * .75),
         })}>Start with a centered box</button>
       </div>
-      <p className={styles.hint}>Keyboard: focus the box or a corner and use arrow keys. Hold Shift for larger steps.</p>
+      <p className={`${styles.hint} ${styles.keyboardHint}`}>Keyboard: focus the box or a corner and use arrow keys. Hold Shift for larger steps.</p>
       <p role="status" className={styles.hint}>{notice}</p>
       <h2>2. Check the close-up</h2>
       <p>Include the wound and its relevant edge. Keep unrelated skin, the coin, and other background objects outside the box.</p>

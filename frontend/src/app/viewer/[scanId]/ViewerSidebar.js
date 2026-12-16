@@ -106,8 +106,8 @@ export default function ViewerSidebar({
   const back = returnDestination(returnTo, scanId, false)
   const viewerHref = standaloneHref('viewer', scanId, back.href)
   return (
-    <aside className="viewer-panel">
-      <Link href={back.href} className="btn-link" style={{ display: 'block', marginBottom: 18 }}>← {back.label}</Link>
+    <aside id="viewer-details" className="viewer-panel">
+      <Link href={back.href} className="btn-link" style={{ display: 'inline-flex', alignItems: 'center', minHeight: '40px', marginBottom: 14 }}>← {back.label}</Link>
       <h2 style={{ fontWeight: 750, fontSize: '17px', marginBottom: '4px' }}>3D Wound View</h2>
       <p className="helper" style={{ marginBottom: '18px' }}>
         Scan ID: <span className="mono-code">{scanId?.slice(0, 8)}…</span>

@@ -44,6 +44,7 @@ export default function useWoundViewer(scanId, patientPortal = false) {
     let renderer = null
     let animationFrame = null
     let handleResize = null
+    let handleContextLost = null
     let resizeObserver = null
     let scene = null
 
@@ -65,7 +66,14 @@ export default function useWoundViewer(scanId, patientPortal = false) {
 
       renderer = new THREE.WebGLRenderer({ antialias: true })
       renderer.setSize(container.clientWidth, container.clientHeight)
-      renderer.setPixelRatio(window.devicePixelRatio)
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+      handleContextLost = (event) => {
+        event.preventDefault()
+        if (disposed) return
+        setError('3D graphics context was interrupted on this device. Reload the page to restore the model.')
+        setLoading(false)
+      }
+      renderer.domElement.addEventListener('webglcontextlost', handleContextLost, false)
       container.appendChild(renderer.domElement)
 
       // Free rotate, zoom, pan (no auto-rotation).
@@ -186,6 +194,9 @@ export default function useWoundViewer(scanId, patientPortal = false) {
       meshRef.current = null
       splatRef.current = null
       if (renderer) {
+        if (handleContextLost) {
+          renderer.domElement.removeEventListener('webglcontextlost', handleContextLost, false)
+        }
         renderer.dispose()
         renderer.domElement.remove()
       }

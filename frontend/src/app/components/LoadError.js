@@ -11,7 +11,7 @@ export function LoadError({ error, stale = false, onRetry }) {
 
 export function ScanFailure({ scan }) {
   if (scan.status !== 'failed') return null
-  return <p className="helper" style={{ marginTop: 6, maxWidth: 320 }}>
+  return <p className="helper" style={{ marginTop: 6, maxWidth: '100%', overflowWrap: 'anywhere' }}>
     {scan.failure_message || 'Processing failed. Ask the operator to review the processing logs before resubmitting.'}
   </p>
 }

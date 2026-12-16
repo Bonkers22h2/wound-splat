@@ -22,7 +22,12 @@ const NAV_ITEMS = [
 export default function Navbar() {
   const pathname = usePathname()
   const router = useRouter()
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [menuPathname, setMenuPathname] = useState(null)
+  const menuOpen = menuPathname === pathname
+  const setMenuOpen = (next) => {
+    const resolved = typeof next === 'function' ? next(menuOpen) : next
+    setMenuPathname(resolved ? pathname : null)
+  }
   const session = useSyncExternalStore(
     subscribeAuth,
     getSessionSnapshot,
@@ -32,6 +37,15 @@ export default function Navbar() {
   useEffect(() => {
     hydrateSession().catch(() => {})
   }, [])
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setMenuPathname(null)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [menuOpen])
 
   const handleLogout = async () => {
     setMenuOpen(false)
@@ -102,40 +116,48 @@ export default function Navbar() {
       </nav>
 
       {menuOpen && (
-        <div className="mobile-nav-drawer" aria-label="Mobile navigation">
-          {NAV_ITEMS.map(item => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`mobile-nav-link ${pathname === item.href ? 'active' : ''}`}
-              onClick={() => setMenuOpen(false)}
-            >
-              {item.label}
-            </Link>
-          ))}
-          <div className="mobile-nav-divider" />
-          {session ? (
-            <div className="mobile-nav-auth">
-              <Link href="/dashboard" className="nav-user" onClick={() => setMenuOpen(false)}>
-                <span className="nav-user-avatar">{initials}</span>
-                <span>{session.fullName}</span>
+        <>
+          <div
+            className="mobile-nav-backdrop"
+            aria-hidden="true"
+            onClick={() => setMenuOpen(false)}
+          />
+          <div className="mobile-nav-drawer" aria-label="Mobile navigation">
+            <div className="mobile-nav-clinic">{CLINIC_NAME}</div>
+            {NAV_ITEMS.map(item => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`mobile-nav-link ${pathname === item.href ? 'active' : ''}`}
+                onClick={() => setMenuOpen(false)}
+              >
+                {item.label}
               </Link>
-              <button type="button" className="btn btn-secondary" onClick={handleLogout}>
-                <Icon name="logout" size={15} />
-                Log out
-              </button>
-            </div>
-          ) : (
-            <div className="mobile-nav-auth">
-              <Link href="/login" className="btn btn-secondary" onClick={() => setMenuOpen(false)}>
-                Sign in
-              </Link>
-              <Link href="/signup" className="btn btn-primary" onClick={() => setMenuOpen(false)}>
-                Sign up
-              </Link>
-            </div>
-          )}
-        </div>
+            ))}
+            <div className="mobile-nav-divider" />
+            {session ? (
+              <div className="mobile-nav-auth">
+                <Link href="/dashboard" className="nav-user" onClick={() => setMenuOpen(false)}>
+                  <span className="nav-user-avatar">{initials}</span>
+                  <span className="nav-user-name">{session.fullName}</span>
+                </Link>
+                <button type="button" className="btn btn-secondary" onClick={handleLogout}>
+                  <Icon name="logout" size={15} />
+                  Log out
+                </button>
+              </div>
+            ) : (
+              <div className="mobile-nav-auth">
+                <Link href="/login" className="btn btn-secondary" onClick={() => setMenuOpen(false)}>
+                  Sign in
+                </Link>
+                <Link href="/signup" className="btn btn-primary" onClick={() => setMenuOpen(false)}>
+                  Sign up
+                </Link>
+              </div>
+            )}
+          </div>
+        </>
       )}
     </header>
   )

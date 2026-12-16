@@ -4,17 +4,76 @@
 .patientSelect { display: grid; gap: 5px; font-size: 11px; color: #475569; }
 .patientSelect select { max-width: 280px; }
 .viewer { position: relative; height: 370px; min-width: 0; background: #0a0f0d; overflow: hidden; }
-.canvas { position: absolute; inset: 0; }
-.viewerTitle { position: absolute; top: 10px; left: 12px; right: 12px; color: white; display: flex; justify-content: space-between; gap: 8px; font-size: 11px; pointer-events: none; }
-.viewerTitle a { color: #99f6e4; pointer-events: auto; }
-.viewerNotice { position: absolute; inset: 60px 20px; display: grid; place-content: center; color: #cbd5e1; font-size: 13px; text-align: center; pointer-events: none; }
-.rotation { position: absolute; top: 40px; left: 10px; display: flex; gap: 4px; flex-wrap: wrap; max-width: calc(100% - 20px); }
-.rotation span { display: flex; gap: 2px; }
-.rotation button, .viewModes button { padding: 6px 8px; border: 1px solid #45615b; border-radius: 5px; background: #0b221ee6; color: #dcfce7; font-size: 10px; cursor: pointer; }
-.viewModes { position: absolute; bottom: 30px; left: 10px; right: 10px; display: flex; justify-content: center; gap: 5px; flex-wrap: wrap; }
+.canvas { position: absolute; inset: 0; touch-action: none; }
+.viewerTitle { position: absolute; top: 10px; left: 12px; right: 12px; z-index: 3; color: white; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; pointer-events: none; }
+.viewerTitle a { color: #99f6e4; pointer-events: auto; padding: 4px 8px; border-radius: 6px; background: rgba(11, 34, 30, 0.72); text-decoration: none; font-weight: 700; }
+.viewerNotice { position: absolute; inset: 60px 20px; z-index: 3; display: grid; place-content: center; color: #cbd5e1; font-size: 13px; text-align: center; pointer-events: none; }
+.rotationWrap { position: absolute; top: 44px; left: 10px; z-index: 3; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: calc(100% - 20px); }
+.rotateToggle { display: none; }
+.rotation { display: flex; gap: 4px; flex-wrap: wrap; }
+.rotation span { display: flex; gap: 4px; }
+.rotation button, .viewModes button, .rotateToggle, .interactLockBtn { padding: 6px 9px; border: 1px solid #45615b; border-radius: 6px; background: #0b221ee6; color: #dcfce7; font-size: 11px; font-weight: 700; cursor: pointer; }
+.viewModes { position: absolute; bottom: 32px; left: 10px; right: 10px; z-index: 3; display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; }
 .viewModes button[aria-pressed=true] { background: #0f766e; }
 .viewModes button:disabled { opacity: .5; cursor: wait; }
-.gestureHint { position: absolute; bottom: 8px; left: 0; right: 0; color: #cbd5e1; font-size: 9px; text-align: center; pointer-events: none; }
+.gestureHint { position: absolute; bottom: 8px; left: 8px; right: 8px; z-index: 3; color: #cbd5e1; font-size: 11px; text-align: center; pointer-events: none; }
+.gestureHintTouch { display: none; }
+.interactOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 15, 13, 0.28);
+  touch-action: pan-y;
+}
+.interactLockBtn {
+  min-height: 44px;
+  padding: 10px 16px;
+  font-size: 13px;
+  background: rgba(15, 118, 110, 0.92);
+  border-color: #99f6e4;
+  color: #ffffff;
+}
+.interactDoneBtn {
+  position: absolute;
+  top: 44px;
+  right: 10px;
+  z-index: 4;
+  min-height: 38px;
+  padding: 6px 12px;
+  border: 1px solid #99f6e4;
+  border-radius: 6px;
+  background: rgba(15, 118, 110, 0.92);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.mobileVisitTabs {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #101816;
+  border-bottom: 1px solid #334155;
+}
+.mobileVisitTabs button {
+  flex: 1 1 0;
+  min-height: 44px;
+  border: 1px solid #45615b;
+  border-radius: 8px;
+  background: #0b221ee6;
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.mobileVisitTabs button[aria-selected=true] {
+  background: #0f766e;
+  border-color: #99f6e4;
+  color: #ffffff;
+}
 .sideStage { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); background: #0a0f0d; }
 .sideStage > * + * { border-left: 1px solid #334155; }
 .placeholder { display: grid; place-content: center; padding: 30px; color: #cbd5e1; font-size: 13px; text-align: center; min-height: 250px; }
@@ -30,9 +89,22 @@
 .review :global(.measurement-table) { overflow-x: auto; }
 .review :global(.measurement-row) { min-width: 620px; }
 .review :global(.delta-values) { flex-wrap: wrap; }
+@media (pointer: coarse) {
+  .gestureHintDesktop { display: none; }
+  .gestureHintTouch { display: inline; }
+}
 @media(max-width: 760px) {
   .sideStage { grid-template-columns: 1fr; }
   .sideStage > * + * { border-left: 0; border-top: 1px solid #334155; }
   .viewer { height: 340px; }
+  .rotateToggle { display: inline-flex; align-items: center; min-height: 38px; padding: 6px 12px; font-size: 12px; }
+  .rotationCollapsed { display: none; }
+  .rotation button { min-height: 38px; padding: 6px 10px; font-size: 12px; }
+  .viewModes button { min-height: 38px; padding: 6px 10px; font-size: 12px; }
+  .tissueEditor { padding: 12px; }
   .tissueEditor :global(.tissue-layout) { grid-template-columns: 1fr; }
+}
+@media(max-width: 640px) {
+  .review :global(.measurement-table) { overflow-x: visible; }
+  .review :global(.measurement-row) { min-width: 0; }
 }

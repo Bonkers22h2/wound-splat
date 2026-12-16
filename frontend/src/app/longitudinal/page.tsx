@@ -393,8 +393,10 @@ function LongitudinalContent() {
                       {editingObservation?.id === observation.id ? <form onSubmit={editObservation}>
                         <textarea className="input" rows={3} maxLength={2000} required value={editingObservation.text}
                           onChange={event => setEditingObservation(current => current ? { ...current, text: event.target.value } : current)} />
-                        <button className="btn btn-primary" type="submit" disabled={busy || !editingObservation.text.trim()}>Save edit</button>
-                        <button className="btn btn-secondary" type="button" onClick={() => setEditingObservation(null)}>Cancel</button>
+                        <div className="observation-edit-actions">
+                          <button className="btn btn-primary" type="submit" disabled={busy || !editingObservation.text.trim()}>Save edit</button>
+                          <button className="btn btn-secondary" type="button" onClick={() => setEditingObservation(null)}>Cancel</button>
+                        </div>
                       </form> : <p>{observation.observation_text}</p>}
                       {linked.length > 0 && <span className="observation-scans">
                         Scans: {linked.map(item => `Scan ${item.visit_number} (${formatShortDate(item.assessment_date)})`).join(', ')}
