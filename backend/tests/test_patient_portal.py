@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
 
@@ -153,10 +153,21 @@ def test_patient_can_upload_and_only_access_their_own_scan_files(portal):
     scan = db.query(Scan).filter(Scan.id == scan_id).one()
     assert scan.patient_id == patient_id
     assert scan.status == ScanStatus.QUEUED
+    date_uploaded = datetime.now(timezone.utc).date().isoformat()
+    assert scan.video_filename == f"Patient_One_{date_uploaded}.mp4"
+    assert Path(scan.video_path).name == f"{scan_id}.mp4"
     assert Path(scan.video_path).read_bytes() == b"sample video"
     assert patient_client.get("/patient-portal/scans").json()[0]["id"] == scan_id
     assert patient_client.get(f"/patient-portal/scans/{scan_id}").status_code == 200
     assert patient_client.get("/patient-portal/scans/other-patient-scan").status_code == 404
+
+    second_upload = patient_client.post(
+        "/patient-portal/scans/upload",
+        files={"file": ("another-random-name.mp4", b"second video", "video/mp4")},
+    )
+    assert second_upload.status_code == 200
+    second_scan = db.query(Scan).filter(Scan.id == second_upload.json()["scan_id"]).one()
+    assert second_scan.video_filename == f"Patient_One_{date_uploaded}_2.mp4"
 
 
 def test_patient_cannot_access_another_patients_scan_or_report(portal):
