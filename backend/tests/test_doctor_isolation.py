@@ -1,4 +1,5 @@
 """Real HTTP/session tests: removing an ownership check must disclose data here."""
+from datetime import datetime, timezone
 from pathlib import Path
 import sys
 
@@ -148,4 +149,8 @@ def test_foreign_upload_and_analysis_cannot_write_or_run(accounts):
     assert list((tmp_path / 'uploads').iterdir()) == []
     own = api.post(f'/scans/upload/{patients[1]}', files={'file': ('v.mp4', b'own video', 'video/mp4')})
     assert own.status_code == 200
+    uploaded_scan = db.query(Scan).filter(Scan.id == own.json()['scan_id']).one()
+    date_uploaded = datetime.now(timezone.utc).date().isoformat()
+    assert uploaded_scan.video_filename == f'Patient_1_{date_uploaded}.mp4'
+    assert Path(uploaded_scan.video_path).name == f"{uploaded_scan.id}.mp4"
     assert clients[0].get(f'/scans/{own.json()["scan_id"]}').status_code == 404

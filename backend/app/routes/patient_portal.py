@@ -26,6 +26,7 @@ from app.models.db import (
 from app.paths import UPLOAD_DIR
 from app.routes.scans import (
     _latest_iteration_dir_or_404,
+    _patient_video_filename,
     _scan_detail,
     _scan_summary,
 )
@@ -228,6 +229,7 @@ async def upload_patient_scan(
 
     scan_id = str(uuid.uuid4())
     filename = f"{scan_id}{extension}"
+    video_filename = _patient_video_filename(patient, original_filename, db)
     file_path = os.path.join(UPLOAD_DIR, filename)
     with open(file_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
@@ -235,7 +237,7 @@ async def upload_patient_scan(
     scan = Scan(
         id=scan_id,
         patient_id=patient.id,
-        video_filename=original_filename or filename,
+        video_filename=video_filename,
         video_path=os.path.abspath(file_path),
         status=ScanStatus.QUEUED,
         reference_object=reference_object or None,

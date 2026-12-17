@@ -1,5 +1,6 @@
 """Scan endpoints: upload, status, and serving pipeline outputs (PLY/splat/mesh)."""
 import os
+from pathlib import Path
 import shutil
 import uuid
 from datetime import datetime, timezone
@@ -102,6 +103,27 @@ def _scan_detail(scan: Scan) -> dict:
     }
 
 
+def _patient_video_filename(patient: Patient, original_filename: str | None, db: Session) -> str:
+    safe_name = "".join(
+        character if character.isalnum() or character in "_-" else "_"
+        for character in (patient.name or "").strip()
+    )
+    safe_name = "_".join(part for part in safe_name.split("_") if part) or "Patient"
+    original_basename = (original_filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+    extension = Path(original_basename).suffix.lower()
+    date_uploaded = datetime.now(timezone.utc).date().isoformat()
+    base_name = f"{safe_name}_{date_uploaded}"
+    filename = f"{base_name}{extension}"
+    suffix = 2
+    while db.query(Scan.id).filter(
+        Scan.patient_id == patient.id,
+        Scan.video_filename == filename,
+    ).first():
+        filename = f"{base_name}_{suffix}{extension}"
+        suffix += 1
+    return filename
+
+
 @router.post("/upload/{patient_id}")
 async def upload_scan(
     patient_id: str,
@@ -123,8 +145,12 @@ async def upload_scan(
         if wound.patient_id != patient_id:
             raise HTTPException(status_code=400, detail="Wound does not belong to this patient")
 
+    original_filename = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+    extension = Path(original_filename).suffix.lower()
+    video_filename = _patient_video_filename(patient, original_filename, db)
+
     scan_id = str(uuid.uuid4())
-    file_path = os.path.join(UPLOAD_DIR, f"{scan_id}_{file.filename}")
+    file_path = os.path.join(UPLOAD_DIR, f"{scan_id}{extension}")
     with open(file_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
 
@@ -132,7 +158,7 @@ async def upload_scan(
         id=scan_id,
         patient_id=patient_id,
         wound_id=normalized_wound_id,
-        video_filename=file.filename,
+        video_filename=video_filename,
         video_path=os.path.abspath(file_path),
         status=ScanStatus.QUEUED,
         reference_object=reference_object or None,
