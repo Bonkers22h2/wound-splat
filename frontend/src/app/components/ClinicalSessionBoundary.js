@@ -9,7 +9,7 @@ export default function ClinicalSessionBoundary({ children }) {
   const pathname = usePathname()
   const router = useRouter()
   const searchParams = useSearchParams()
-  const isPublic = ['/', '/login', '/signup'].includes(pathname) ||
+  const isPublic = ['/', '/login', '/signup', '/forgot-password'].includes(pathname) ||
     isPatientPortalRoute(pathname, searchParams.get('returnTo'))
   const [state, setState] = useState({ phase: 'checking', doctor: null })
   const watcher = useRef(null)

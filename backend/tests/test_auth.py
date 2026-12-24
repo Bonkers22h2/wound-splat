@@ -21,10 +21,12 @@ from app.database import Base, get_db  # noqa: E402
 from app.models.db import AuthSession, Doctor  # noqa: E402
 from app.security import hash_session_token, verify_password  # noqa: E402
 from main import app  # noqa: E402
+from auth_helpers import setup_test_email, verified_signup
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
+    mailbox = setup_test_email(monkeypatch)
     engine = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
     )
@@ -34,6 +36,7 @@ def client():
     # Construct directly rather than `with TestClient(app):` so startup hooks
     # do not open or alter the real woundsplat.db file on disk.
     api = TestClient(app)
+    api.test_mailbox = mailbox
     try:
         yield api, session
     finally:
@@ -49,10 +52,7 @@ def _signup(
     email="Dr.Jane@Example.COM",
     password="StrongPass123!",
 ):
-    return api.post(
-        "/auth/signup",
-        json={"full_name": full_name, "email": email, "password": password},
-    )
+    return verified_signup(api, api.test_mailbox, {"full_name": full_name, "email": email, "password": password})
 
 
 def test_signup_normalizes_inputs_and_hashes_password_with_argon2(client):
@@ -75,7 +75,7 @@ def test_signup_normalizes_inputs_and_hashes_password_with_argon2(client):
 def test_a_duplicate_email_is_rejected_regardless_of_case(client):
     api, _ = client
     assert _signup(api, email="clinician@example.com").status_code == 201
-    assert _signup(api, email="CLINICIAN@EXAMPLE.COM").status_code == 409
+    assert _signup(api, email="CLINICIAN@EXAMPLE.COM").status_code == 400
 
 
 @pytest.mark.parametrize(

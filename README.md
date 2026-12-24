@@ -187,7 +187,7 @@ cd ..\frontend
 npm install
 ```
 
-### 8. Environment variables (optional)
+### 8. Environment variables
 The backend resolves all paths automatically relative to the project root. Override only if you keep a directory outside the repo:
 
 | Variable | Default | Description |
@@ -195,6 +195,54 @@ The backend resolves all paths automatically relative to the project root. Overr
 | `GAUSSIAN_SPLATTING_DIR` | `<repo>/gaussian-splatting` | Path to the gaussian-splatting directory |
 | `BACKEND_DATA_DIR` | `<repo>/backend/data` | Where scan output files are stored |
 | `SQLITE_DATABASE_PATH` | `<repo>/backend/woundsplat.db` | SQLite database file path |
+
+#### Signup verification and password recovery
+
+Before enabling clinician signup, create a Brevo account, activate transactional
+email, and verify a sender address. Brevo can use a verified free email address,
+although it may replace the sender domain with a Brevo domain. Configure the
+backend process with these environment variables:
+
+| Variable | Purpose |
+|---|---|
+| `BREVO_API_KEY` | Brevo API key; store it as a secret. |
+| `BREVO_SENDER_EMAIL` | Sender email address verified in Brevo. |
+| `AUTH_CODE_SECRET` | A stable, randomly generated secret of at least 32 bytes used to protect verification codes and rate-limit identifiers. Store it separately from the database. |
+
+Use a secret manager or protected environment configuration; do not commit these
+values. Keep the same `AUTH_CODE_SECRET` across backend workers and restarts.
+Rotating it invalidates outstanding codes and existing rate-limit counters.
+Run `python -m alembic upgrade head` before deploying the new backend.
+
+For local testing in PowerShell, set the variables in the same terminal that
+starts the backend (replace the placeholders locally; do not share the keys):
+
+```powershell
+$env:BREVO_API_KEY = Read-Host "Brevo API key"
+$env:BREVO_SENDER_EMAIL = Read-Host "Verified sender email"
+$env:AUTH_CODE_SECRET = python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+The generated secret above is temporary and changes if the command is run
+again. For deployment, use a stable secret saved in protected configuration.
+
+New clinicians must verify their email before creating an account. Existing
+clinicians can continue signing in and should use the dashboard prompt to verify
+their email before relying on password recovery. A legacy account that has lost
+its password before verification requires an administrator-assisted process;
+the app does not automatically trust its unverified address. A successful
+password reset revokes all active clinician sessions.
+
+Verification and recovery require a working Brevo configuration. Missing
+configuration returns a service-unavailable message. Codes expire after ten
+minutes; sending and verification are rate-limited in the application database.
+The application uses the connecting IP for rate limits: configure your proxy to
+preserve an appropriate trusted client IP, or requests behind a single proxy
+will share the same IP limit. Do not trust unvalidated forwarded headers.
+Review Brevo's tracking, email-preview, and data-retention settings; disable
+email previews for authentication messages and avoid including patient data
+in these messages. Test real delivery and
+monitor the free daily sending limit before relying on recovery in production.
 
 ---
 

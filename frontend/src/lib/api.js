@@ -58,8 +58,13 @@ const jsonPatch = (path, body) =>
   })
 
 export const authApi = {
-  signup: ({ fullName, email, password }) =>
-    jsonPost('/auth/signup', { full_name: fullName, email, password }),
+  signupCode: (email) => jsonPost('/auth/signup/code', { email }),
+  signup: ({ fullName, email, password, code }) =>
+    jsonPost('/auth/signup', { full_name: fullName, email, password, code }),
+  recoveryCode: (email) => jsonPost('/auth/recovery/code', { email }),
+  recover: ({ email, code, password }) => jsonPost('/auth/recovery', { email, code, password }),
+  verifyEmailCode: () => jsonPost('/auth/email-verification/code', {}),
+  verifyEmail: (code) => jsonPost('/auth/email-verification', { code }),
   login: ({ email, password }) => jsonPost('/auth/login', { email, password }),
   me: () => requestJson('/auth/me'),
   logout: () => requestJson('/auth/logout', { method: 'POST' }),

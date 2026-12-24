@@ -19,10 +19,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.database import Base, get_db  # noqa: E402
 from app.models.db import Doctor, Measurement, Patient, PatientOwnership, Scan, ScanStatus  # noqa: E402
 from main import app  # noqa: E402
+from auth_helpers import setup_test_email, verified_signup
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
+    mailbox = setup_test_email(monkeypatch)
     engine = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
     )
@@ -32,9 +34,9 @@ def client():
     # Construct directly rather than `with TestClient(app):` so startup hooks
     # do not open or alter the real woundsplat.db file on disk.
     api = TestClient(app)
-    assert api.post(
-        "/auth/signup",
-        json={
+    assert verified_signup(
+        api, mailbox,
+        {
             "full_name": "Dr. Dashboard Tester",
             "email": "dashboard@example.com",
             "password": "StrongPass123!",

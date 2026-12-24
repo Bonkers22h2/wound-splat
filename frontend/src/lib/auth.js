@@ -20,6 +20,7 @@ function toSession(doctor) {
     id: doctor.id,
     fullName: doctor.full_name,
     email: doctor.email,
+    emailVerified: doctor.email_verified,
     role: 'clinician',
     clinic: 'Metro Care Clinic',
   }
@@ -84,8 +85,8 @@ export async function login({ email, password }) {
   return session
 }
 
-export async function signup({ fullName, email, password }) {
-  await authApi.signup({ fullName, email, password })
+export async function signup({ fullName, email, password, code }) {
+  await authApi.signup({ fullName, email, password, code })
   // Signup returns 201 without setting a cookie, so log in right after.
   return login({ email, password })
 }
