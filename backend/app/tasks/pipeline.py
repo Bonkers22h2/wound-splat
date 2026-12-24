@@ -40,10 +40,10 @@ def process_wound_video(self, scan_id: str):
         # Step 1: Extract frames with ffmpeg
         print(f"[{scan_id}] Step 1: Extracting frames...")
         result = subprocess.run([
-            "ffmpeg", "-i", video_path,
+            "ffmpeg", "-protocol_whitelist", "file,pipe", "-i", video_path,
             "-vf", "fps=2",
             str(input_dir / "%04d.jpg")
-        ], capture_output=True, text=True)
+        ], capture_output=True, text=True, timeout=600)
         if result.returncode != 0:
             raise Exception(f"ffmpeg failed: {result.stderr}")
 

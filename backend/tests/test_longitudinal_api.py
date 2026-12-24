@@ -97,7 +97,8 @@ def test_review_etag_changes_after_tissue_and_observation_saves(env):
 
 
 @pytest.fixture()
-def env():
+def env(monkeypatch):
+    monkeypatch.setenv("AUTH_CODE_SECRET", "test-only-secret-32-bytes-long!!")
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},

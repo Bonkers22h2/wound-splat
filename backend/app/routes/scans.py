@@ -1,12 +1,13 @@
 """Scan endpoints: upload, status, and serving pipeline outputs (PLY/splat/mesh)."""
 import os
+import queue
 from pathlib import Path
-import shutil
 import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -18,6 +19,7 @@ from app.services.mesh_builder import InsufficientPointsError, build_wound_mesh
 from app.services.point_cloud_builder import build_full_point_cloud
 from app.services.scale_calibration import REFERENCE_CHOICES
 from app.services.scan_outputs import find_latest_iteration_dir
+from app.services.video_upload import validate_video_header, save_validated_video
 from app.tasks.pipeline_direct import run_pipeline
 
 router = APIRouter()
@@ -146,13 +148,12 @@ async def upload_scan(
             raise HTTPException(status_code=400, detail="Wound does not belong to this patient")
 
     original_filename = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
-    extension = Path(original_filename).suffix.lower()
+    extension = validate_video_header(file)
     video_filename = _patient_video_filename(patient, original_filename, db)
 
     scan_id = str(uuid.uuid4())
     file_path = os.path.join(UPLOAD_DIR, f"{scan_id}{extension}")
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+    await run_in_threadpool(save_validated_video, file, file_path)
 
     scan = Scan(
         id=scan_id,
@@ -163,11 +164,22 @@ async def upload_scan(
         status=ScanStatus.QUEUED,
         reference_object=reference_object or None,
     )
-    db.add(scan)
-    db.commit()
+    try:
+        db.add(scan)
+        db.commit()
+    except Exception:
+        db.rollback()
+        os.unlink(file_path)
+        raise
     db.refresh(scan)
 
-    run_pipeline(scan_id)
+    try:
+        run_pipeline(scan_id)
+    except queue.Full:
+        db.delete(scan)
+        db.commit()
+        os.unlink(file_path)
+        raise HTTPException(status_code=503, detail="The scan queue is full. Please try again later.")
 
     return {
         "scan_id": scan_id,

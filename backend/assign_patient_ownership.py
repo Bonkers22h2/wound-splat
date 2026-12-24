@@ -34,6 +34,11 @@ def migrate(database: Path, doctor_id: str, backup: Path) -> int:
             doctor_id VARCHAR NOT NULL REFERENCES doctors(id)
         )''')
         source.execute('CREATE INDEX IF NOT EXISTS ix_patient_ownership_doctor_id ON patient_ownership(doctor_id)')
+        columns = {row[1] for row in source.execute('PRAGMA table_info(patients)')}
+        if 'owner_scope' in columns:
+            source.execute('''UPDATE patients SET owner_scope=? WHERE NOT EXISTS (
+                SELECT 1 FROM patient_ownership WHERE patient_id=patients.id
+            )''', (doctor_id,))
         result = source.execute('''INSERT INTO patient_ownership(patient_id, doctor_id)
             SELECT id, ? FROM patients WHERE NOT EXISTS (
                 SELECT 1 FROM patient_ownership WHERE patient_id=patients.id

@@ -43,7 +43,7 @@ PDF report + interactive 3D viewer
 | **CUDA Toolkit** | **12.6** | Must match the `+cu126` PyTorch wheels below. |
 | **Visual Studio 2022 Build Tools** | C++ workload | Needed to compile the 3DGS CUDA extensions (see below). |
 | **COLMAP** | 3.x / 4.x | Added to system `PATH`. |
-| **ffmpeg** | any recent | Added to system `PATH`. |
+| **ffmpeg and ffprobe** | any recent | Both executables added to system `PATH`; ffprobe validates uploads. |
 | **Git** | any | To clone the repo. |
 
 ---
@@ -126,17 +126,17 @@ python -m pip install --upgrade pip
 ```
 
 ### 3. Install PyTorch (CUDA 12.6 build) — do this FIRST
-`requirements.txt` pins the CUDA wheels `torch==2.12.0+cu126` (and matching `torchvision`). These are **not** on the default PyPI index, so install them from the PyTorch CUDA index before anything else:
+`requirements.txt` pins the CUDA wheels `torch==2.13.0+cu126` (and matching `torchvision`). These are **not** on the default PyPI index, so install them from the PyTorch CUDA index before anything else:
 
 ```powershell
-pip install torch==2.12.0+cu126 torchvision==0.27.0+cu126 `
+pip install torch==2.13.0+cu126 torchvision==0.28.0+cu126 `
   --index-url https://download.pytorch.org/whl/cu126
 ```
 
 Verify CUDA is visible to PyTorch:
 ```powershell
 python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
-# expect: 2.12.0+cu126 True
+# expect: 2.13.0+cu126 True
 ```
 
 ### 4. Install the remaining Python dependencies
@@ -146,6 +146,9 @@ pip install -r requirements.txt --extra-index-url https://download.pytorch.org/w
 > The `--extra-index-url` flag lets pip re-resolve the pinned `+cu126` torch lines without error.
 >
 > **Note:** `requirements.txt` references `diff-gaussian-rasterization` and `simple-knn` via **relative paths** (`../gaussian-splatting/submodules/...`), so it is portable — but that means you must run `pip install -r requirements.txt` **from the `backend/` directory** for them to resolve. These are the CUDA extensions; because they build with MSVC, pip may fail to compile them at this step (the build environment is loaded in Step 5). If so, that's expected — let Step 5 build them. To install only the Python deps here and defer the extensions, you can temporarily comment out those two lines and rely on Step 5.
+
+After changing the PyTorch version, rebuild both CUDA extensions and verify a
+complete reconstruction and tissue analysis on the target GPU before use.
 
 ### 5. Compile the 3DGS CUDA extensions
 These must be built with the MSVC + CUDA toolchain. Open a **"x64 Native Tools Command Prompt for VS 2022"**, or initialize the environment manually, then activate the venv and build:
@@ -208,12 +211,15 @@ Protection accounts. Configure the backend process with these variables:
 |---|---|
 | `GMAIL_ADDRESS` | Gmail account used to send authentication email. |
 | `GMAIL_APP_PASSWORD` | Google app password for that account, not its normal password; store it as a secret. |
-| `AUTH_CODE_SECRET` | A stable, randomly generated secret of at least 32 bytes used to protect verification codes and rate-limit identifiers. Store it separately from the database. |
+| `AUTH_CODE_SECRET` | A stable, randomly generated secret of at least 32 bytes required for login, verification codes, and rate-limit identifiers. Store it separately from the database. |
 
 Use a secret manager or protected environment configuration; do not commit these
 values. Keep the same `AUTH_CODE_SECRET` across backend workers and restarts.
 Rotating it invalidates outstanding codes and existing rate-limit counters.
-Run `python -m alembic upgrade head` before deploying the new backend.
+Back up the database and run `python -m alembic upgrade head` before deploying
+the new backend. The migration scopes patient identifiers to each clinician and
+preserves existing ownership. A downgrade is blocked if different clinicians
+have since created patients with the same identifier.
 
 For local testing in PowerShell, set the variables in the same terminal that
 starts the backend (do not share the app password):
@@ -238,7 +244,11 @@ password reset revokes all active clinician sessions.
 
 Verification and recovery require working Gmail SMTP credentials. Missing
 configuration returns a service-unavailable message. Codes expire after ten
-minutes; sending and verification are rate-limited in the application database.
+minutes; sending, verification, and login are rate-limited in the application
+database. Login fails closed if `AUTH_CODE_SECRET` is absent or too short, but
+does not require SMTP to be working. Requests are limited to 10 login attempts
+per email and 100 per connecting IP in a 15-minute window. Patient-code
+redemption is limited to 30 attempts per connecting IP in that window.
 The application uses the connecting IP for rate limits: configure your proxy to
 preserve an appropriate trusted client IP, or requests behind a single proxy
 will share the same IP limit. Do not trust unvalidated forwarded headers.
@@ -250,6 +260,13 @@ include patient data in authentication messages. Google may limit or block
 sending, and SMTP acceptance does not guarantee inbox delivery. Test real
 delivery and provide an administrator-assisted recovery process before relying
 on Gmail for clinical operations.
+
+Video uploads are limited to 100 MiB and 10 minutes. They must contain a valid
+video stream in an MP4, M4V, or MOV container, and cannot exceed 8K pixel area.
+The backend requires `ffprobe` on PATH and rejects uploads when it is unavailable.
+The processing queue holds at most eight waiting scans per backend process.
+Apply matching upload-size and rate limits at the HTTPS proxy; multipart uploads
+can otherwise use bandwidth and temporary storage before authentication.
 
 ---
 
@@ -297,6 +314,17 @@ Open the app at **http://localhost:3000**
 - **Clinical Admin** (`/admin`) — view processing queue, register patients, and generate patient access codes
 
 Clinicians generate a patient access code from the patient record. The code is shown once, remains valid until redeemed or revoked, and expires after 24 hours by default. Redeeming it creates a separate patient session (7 days by default); patient sessions do not grant access to clinician routes. Configure the expiry periods with `PATIENT_ACCESS_CODE_TTL_HOURS` and `PATIENT_PORTAL_SESSION_TTL_HOURS`. Set `COOKIE_SECURE=true` when serving the application over HTTPS.
+
+For a Linux GPU pod behind an HTTPS proxy, `deploy/pod-start.sh` starts a
+production frontend and a loopback-only backend. Set `AUTH_CODE_SECRET`,
+`GMAIL_ADDRESS`, and `GMAIL_APP_PASSWORD` in protected host configuration first.
+The launcher sets `APP_ENV=production` and `COOKIE_SECURE=true`; it refuses to
+terminate unrelated processes occupying its ports. The old launcher did not
+write PID files, so stop any old server or Jupyter process manually before the
+first run. Verify the proxy, outbound SMTP, persistent storage, and backups.
+These settings alone do not establish that a deployment is safe for patient
+data: access control, encryption, monitoring, backups, and clinical validation
+must also be assessed in the actual environment.
 
 ---
 
@@ -373,7 +401,7 @@ wound-splat/
 | Symptom | Cause / Fix |
 |---|---|
 | `torch.cuda.is_available()` is `False` | Wrong torch build or driver. Reinstall torch from the `cu126` index (Step 3) and update your NVIDIA driver. |
-| `pip install -r requirements.txt` fails on `torch==2.12.0+cu126` | You skipped Step 3 / the `--extra-index-url` flag. Add `--extra-index-url https://download.pytorch.org/whl/cu126`. |
+| `pip install -r requirements.txt` fails on `torch==2.13.0+cu126` | You skipped Step 3 / the `--extra-index-url` flag. Add `--extra-index-url https://download.pytorch.org/whl/cu126`. |
 | Compiling extensions fails with `cl.exe not found` | The MSVC environment isn't loaded. Run `vcvars64.bat` (or use the *x64 Native Tools Command Prompt*) before `pip install --no-build-isolation .`. |
 | `colmap` / `ffmpeg` "not recognized" | Not on PATH. Add their folders to PATH and open a **new** terminal. |
 | Frontend loads but data/3D model never appears | Backend not running on port 8000, or started without the MSVC env. Check Terminal 1 for CUDA-extension import errors. |
@@ -384,7 +412,7 @@ wound-splat/
 
 ### Regression tests
 
-GitHub Actions runs backend CPU tests and frontend tests, lint, and a production
+GitHub Actions runs backend CPU tests, dependency audits, and frontend tests, lint, and a production
 build on pushes and pull requests. The workflow can also be started manually
 from the repository's Actions tab. It uses `backend/requirements-ci.txt`; keep
 shared dependency versions aligned with `backend/requirements.txt`. No email
@@ -392,6 +420,13 @@ credentials are needed: the email tests use simulated delivery.
 
 These checks do not run the GPU reconstruction pipeline, the tissue model, or
 live email delivery. Test those separately in the intended runtime environment.
+The Python CI audit covers the installed CPU test environment, pinned direct
+tissue dependencies, and the corresponding upstream PyTorch release versions.
+It cannot fully check CUDA-specific wheels or all tissue runtime transitive packages.
+It temporarily ignores `CVE-2026-137940` in Pillow
+13.0.0 because no patched PyPI release was available when configured and this
+application does not use the affected ImageMath operation. Remove that exception
+and update Pillow once a fixed release is available.
 
 Run from the repository root with the existing environments (`pytest` must
 also be installed in the backend environment):

@@ -1,41 +1,73 @@
 #!/usr/bin/env bash
-# Start the Wound-Splat backend + frontend on a headless cloud GPU pod
-# (e.g. Runpod). Run it after `git pull`:
-#
-#   bash deploy/pod-start.sh
-#
-# Both servers run in the background (nohup) and log to /workspace/*.log, so
-# they survive closing the terminal. Re-run this script any time to restart
-# them cleanly (it kills the old processes first).
-set -u
+# Start the app behind an HTTPS proxy on a Linux GPU pod.
+# Use persistent, backed-up storage for the database, uploads and outputs.
+set -euo pipefail
+umask 077
 
-REPO=/workspace/wound-splat
+REPO="${WOUND_SPLAT_DIR:-/workspace/wound-splat}"
+BACKEND_PID="/workspace/wound-splat-backend.pid"
+FRONTEND_PID="/workspace/wound-splat-frontend.pid"
+PYTHON="$REPO/backend/venv/bin/python"
 
-# --- Backend (FastAPI, port 8000; proxied internally by the frontend) ---
-cd "$REPO/backend"
-source venv/bin/activate
-export COLMAP_SIFT_MATCH_GPU=0                    # headless COLMAP: force CPU SIFT matching
-export QT_QPA_PLATFORM=offscreen                  # headless COLMAP: no display for its Qt CLI
-export TRAIN_RESOLUTION="${TRAIN_RESOLUTION:-2}"  # 1 = full resolution on a big GPU
-if ! python -m alembic upgrade head; then
-  echo "Database migration failed; backend was not restarted." >&2
-  exit 1
-fi
-pkill -f uvicorn 2>/dev/null; sleep 2
-nohup uvicorn main:app --host 0.0.0.0 --port 8000 > /workspace/backend.log 2>&1 &
+: "${AUTH_CODE_SECRET:?Set AUTH_CODE_SECRET in the protected host configuration}"
+: "${GMAIL_ADDRESS:?Set GMAIL_ADDRESS in the protected host configuration}"
+: "${GMAIL_APP_PASSWORD:?Set GMAIL_APP_PASSWORD in the protected host configuration}"
+"$PYTHON" -c 'import os,sys; sys.exit(0 if len(os.environ["AUTH_CODE_SECRET"].encode()) >= 32 else "AUTH_CODE_SECRET must be at least 32 bytes")'
+command -v ffprobe >/dev/null || { echo 'ffprobe is required for upload validation.' >&2; exit 1; }
 
-# --- Frontend (Next.js dev, port 8888 = the pod's exposed HTTP port) ---
-# The pod template auto-starts JupyterLab on 8888, so free it first or the
-# frontend can't bind and the proxy keeps showing Jupyter.
+# The HTTPS proxy is responsible for public TLS termination.
+export APP_ENV=production COOKIE_SECURE=true
+export COLMAP_SIFT_MATCH_GPU=0 QT_QPA_PLATFORM=offscreen
+export TRAIN_RESOLUTION="${TRAIN_RESOLUTION:-2}"
+export NEXT_TELEMETRY_DISABLED=1
+
+stop_managed() {
+  local pidfile="$1" marker="$2" pid command_line
+  [[ -f "$pidfile" ]] || return 0
+  read -r pid < "$pidfile"
+  [[ "$pid" =~ ^[0-9]+$ ]] || { echo "Invalid PID file: $pidfile" >&2; exit 1; }
+  if kill -0 "$pid" 2>/dev/null; then
+    command_line="$(ps -p "$pid" -o args=)"
+    [[ "$command_line" == *"$marker"* ]] || { echo "Refusing to stop an unrelated process in $pidfile" >&2; exit 1; }
+    kill "$pid"
+    for _ in {1..20}; do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+    if kill -0 "$pid" 2>/dev/null; then echo "Process $pid did not stop." >&2; exit 1; fi
+  fi
+  rm -f -- "$pidfile"
+}
+
+port_free() {
+  "$PYTHON" - "$1" <<'PY'
+import socket, sys
+with socket.socket() as s:
+    s.settimeout(1)
+    sys.exit(0 if s.connect_ex(("127.0.0.1", int(sys.argv[1]))) != 0 else 1)
+PY
+}
+
+stop_managed "$FRONTEND_PID" "$REPO/frontend/node_modules/next/dist/bin/next"
+stop_managed "$BACKEND_PID" 'uvicorn main:app'
+port_free 8000 || { echo 'Port 8000 is already in use; stop its owner manually.' >&2; exit 1; }
+port_free 8888 || { echo 'Port 8888 is already in use; stop its owner manually.' >&2; exit 1; }
+
 cd "$REPO/frontend"
-pkill -f jupyter 2>/dev/null
-pkill -f "next dev" 2>/dev/null; pkill -f next-server 2>/dev/null; sleep 2
-nohup npm run dev -- -H 0.0.0.0 -p 8888 > /workspace/frontend.log 2>&1 &
+npm run build
 
-sleep 12
-echo "--- backend ---"
-curl -s -o /dev/null -w "backend HTTP %{http_code}\n" http://localhost:8000/patients
-echo "--- frontend ---"
-tail -n 6 /workspace/frontend.log
-echo
-echo "Ready: open the pod's HTTP :8888 proxy link in the browser."
+cd "$REPO/backend"
+"$PYTHON" -m alembic upgrade head
+nohup "$PYTHON" -m uvicorn main:app --host 127.0.0.1 --port 8000 > /workspace/backend.log 2>&1 &
+echo $! > "$BACKEND_PID"
+
+cd "$REPO/frontend"
+nohup node "$REPO/frontend/node_modules/next/dist/bin/next" start -H 0.0.0.0 -p 8888 > /workspace/frontend.log 2>&1 &
+echo $! > "$FRONTEND_PID"
+
+for _ in {1..30}; do
+  if curl -fsS http://127.0.0.1:8000/health >/dev/null && curl -fsS http://127.0.0.1:8888/ >/dev/null; then
+    echo 'Ready. Open the HTTPS pod proxy for port 8888.'
+    exit 0
+  fi
+  sleep 1
+done
+echo 'Startup failed; inspect /workspace/backend.log and /workspace/frontend.log.' >&2
+exit 1

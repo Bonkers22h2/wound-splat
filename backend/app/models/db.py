@@ -1,5 +1,5 @@
 from sqlalchemy import (
-    Boolean, Column, String, Float, Date, DateTime, Enum, ForeignKey, Text, Integer
+    Boolean, Column, String, Float, Date, DateTime, Enum, ForeignKey, Text, Integer, UniqueConstraint
 )
 from sqlalchemy.orm import relationship
 from app.database import Base
@@ -15,9 +15,12 @@ class ScanStatus(str, enum.Enum):
 
 class Patient(Base):
     __tablename__ = "patients"
+    __table_args__ = (UniqueConstraint("owner_scope", "patient_code", name="uq_patients_owner_scope_patient_code"),)
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     name = Column(String, nullable=False)
-    patient_code = Column(String, unique=True, nullable=False)
+    patient_code = Column(String, nullable=False)
+    # NULL denotes an unassigned legacy patient, which remains inaccessible.
+    owner_scope = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     scans = relationship("Scan", back_populates="patient")
     wounds = relationship("Wound", back_populates="patient")
@@ -244,7 +247,7 @@ class EmailAuthRateLimit(Base):
     __tablename__ = "email_auth_rate_limits"
     key = Column(String, primary_key=True)
     count = Column(Integer, nullable=False)
-    expires_at = Column(DateTime, nullable=False)
+    expires_at = Column(DateTime, nullable=False, index=True)
 
 
 class PatientAccessCode(Base):

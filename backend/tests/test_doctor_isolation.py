@@ -48,6 +48,7 @@ def accounts(tmp_path, monkeypatch):
     monkeypatch.setattr(scans, 'UPLOAD_DIR', tmp_path / 'uploads')
     (tmp_path / 'uploads').mkdir()
     monkeypatch.setattr(scans, 'run_pipeline', lambda _: None)
+    monkeypatch.setattr('app.services.video_upload.probe_video', lambda _: None)
     monkeypatch.setattr(tissue, 'analyse', lambda *args: pytest.fail('Unauthorized analysis ran'))
     for i, patient_id in enumerate(patients):
         db.add(Scan(id=f'scan-{i}', patient_id=patient_id, video_filename=f'private-{i}.mp4', video_path='/unused', status=ScanStatus.RENDERED, output_path=str(root)))
@@ -77,6 +78,16 @@ def test_patient_lists_and_new_account_are_private(accounts):
     assert new.get('/patients').json() == []
     assert new.get('/scans/admin/queue').json() == []
     assert new.get('/scans/admin/summary').json()['patient_count'] == 0
+
+
+def test_patient_identifiers_do_not_disclose_other_clinicians_records(accounts):
+    clients, _, patients, _, _ = accounts
+    result = clients[1].post('/patients', json={'name': 'Another patient', 'patient_code': 'P-0'})
+    assert result.status_code == 200
+    assert result.json()['patient_code'] == 'P-0'
+    assert result.json()['id'] != patients[0]
+    assert clients[1].get(f'/patients/{patients[0]}').status_code == 404
+    assert clients[1].post('/patients', json={'name': 'Duplicate', 'patient_code': 'P-0'}).status_code == 400
 
 
 def test_demo_measurements_are_separate_and_owner_only(accounts):
@@ -151,7 +162,7 @@ def test_foreign_upload_and_analysis_cannot_write_or_run(accounts):
     assert db.query(Scan).count() == 3
     assert db.query(TissueResult).count() == 2
     assert list((tmp_path / 'uploads').iterdir()) == []
-    own = api.post(f'/scans/upload/{patients[1]}', files={'file': ('v.mp4', b'own video', 'video/mp4')})
+    own = api.post(f'/scans/upload/{patients[1]}', files={'file': ('v.mp4', b'\x00\x00\x00\x18ftypisomown video', 'video/mp4')})
     assert own.status_code == 200
     uploaded_scan = db.query(Scan).filter(Scan.id == own.json()['scan_id']).one()
     date_uploaded = datetime.now(timezone.utc).date().isoformat()

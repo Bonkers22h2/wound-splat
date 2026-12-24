@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta
 from app.database import get_db
@@ -12,6 +13,10 @@ from app.config import PATIENT_ACCESS_CODE_TTL_HOURS
 from app.security import generate_patient_access_code, hash_patient_access_code
 
 router = APIRouter()
+
+
+def _patient_details(patient: Patient) -> dict:
+    return {"id": patient.id, "name": patient.name, "patient_code": patient.patient_code, "created_at": patient.created_at}
 
 class PatientCreate(BaseModel):
     name: str
@@ -28,8 +33,8 @@ class PatientCreate(BaseModel):
 
 @router.post("")
 def create_patient(patient: PatientCreate, db: Session = Depends(get_db), doctor: Doctor = Depends(get_current_doctor)):
-    # add a new patient, rejecting duplicate patient codes
-    existing = db.query(Patient).filter(
+    # Patient identifiers are private to an owner, not globally enumerable.
+    existing = owned_patients(db, doctor.id).filter(
         Patient.patient_code == patient.patient_code
     ).first()
     if existing:
@@ -38,14 +43,21 @@ def create_patient(patient: PatientCreate, db: Session = Depends(get_db), doctor
     new_patient = Patient(
         id=str(uuid.uuid4()),
         name=patient.name,
-        patient_code=patient.patient_code
+        patient_code=patient.patient_code,
+        owner_scope=doctor.id,
     )
-    db.add(new_patient)
-    db.flush()
-    db.add(PatientOwnership(patient_id=new_patient.id, doctor_id=doctor.id))
-    db.commit()
+    try:
+        db.add(new_patient)
+        db.flush()
+        db.add(PatientOwnership(patient_id=new_patient.id, doctor_id=doctor.id))
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        if owned_patients(db, doctor.id).filter(Patient.patient_code == patient.patient_code).first():
+            raise HTTPException(status_code=400, detail="Patient code already exists")
+        raise
     db.refresh(new_patient)
-    return new_patient
+    return _patient_details(new_patient)
 
 @router.get("")
 def get_all_patients(db: Session = Depends(get_db), doctor: Doctor = Depends(get_current_doctor)):
@@ -89,7 +101,7 @@ def get_all_patients(db: Session = Depends(get_db), doctor: Doctor = Depends(get
 
 @router.get("/{patient_id}")
 def get_patient(patient: Patient = Depends(require_patient)):
-    return patient
+    return _patient_details(patient)
 
 
 @router.post("/{patient_id}/portal-code")
