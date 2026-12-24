@@ -177,6 +177,11 @@ def _pipeline_task(scan_id: str) -> None:
             output_dir=output_dir,
             measurements={**measurements, "point_count": "N/A"},
             registration_rate=scan.registration_rate,
+            assessment_date=scan.assessed_at or scan.created_at,
+            wound_label=scan.wound.label if scan.wound else None,
+            wound_location=(
+                scan.wound.anatomical_location if scan.wound else None
+            ),
             # Without a size reference the measurements are in arbitrary units,
             # so the report withholds size-dependent notes rather than advising
             # from a depth it cannot actually measure.

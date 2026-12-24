@@ -1,5 +1,26 @@
 .review { min-width: 0; }
 .notice { padding: 18px; color: #475569; font-size: 13px; }
+.comparisonContext {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(160px, .55fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0;
+  padding: 16px;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  background: #FFFFFF;
+}
+.contextSelectors { grid-column: 1 / -1; width: 100%; }
+.contextScan { display: grid; gap: 5px; min-width: 0; }
+.contextScan > strong { color: #0F172A; font-size: 14px; }
+.contextScan > span:not(.contextKicker):not(.contextCalibration) { color: #64748B; font-size: 12px; }
+.contextKicker { color: #64748B; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.contextCalibration { justify-self: start; padding: 3px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; }
+.contextCalibration.calibrated { background: #DCFCE7; color: #166534; }
+.contextCalibration.uncalibrated { background: #F1F5F9; color: #475569; }
+.contextInterval { display: grid; justify-items: center; gap: 4px; color: #0F766E; font-size: 13px; font-weight: 700; text-align: center; }
+.contextInterval > span + span { color: #64748B; font-size: 10px; font-weight: 400; }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .patientSelect { display: grid; gap: 5px; font-size: 11px; color: #475569; }
 .patientSelect select { max-width: 280px; }
@@ -22,8 +43,6 @@
 .tissueEditor :global(.tissue-layout) { grid-template-columns: minmax(0,1fr) minmax(230px,.6fr); }
 .tissueEditor :global(.page-header) { margin-top: 0 !important; }
 .tissueEditor :global(.page-title) { font-size: 22px; }
-.review :global(.timeline-track) { overflow-x: auto; }
-.review :global(.timeline-stop) { min-width: 150px; }
 .review :global(.comparison-toolbar) { height: auto; min-height: 52px; flex-wrap: wrap; gap: 8px; }
 .review :global(.view-tabs) { flex-wrap: wrap; }
 .review :global(.view-tabs button:disabled) { opacity: .45; cursor: not-allowed; }
@@ -31,8 +50,13 @@
 .review :global(.measurement-row) { min-width: 620px; }
 .review :global(.delta-values) { flex-wrap: wrap; }
 @media(max-width: 760px) {
+  .comparisonContext { grid-template-columns: minmax(0, 1fr) minmax(120px, .65fr) minmax(0, 1fr); gap: 8px; padding: 12px; }
   .sideStage { grid-template-columns: 1fr; }
   .sideStage > * + * { border-left: 0; border-top: 1px solid #334155; }
   .viewer { height: 340px; }
   .tissueEditor :global(.tissue-layout) { grid-template-columns: 1fr; }
+}
+@media(max-width: 520px) {
+  .comparisonContext { grid-template-columns: 1fr; }
+  .contextInterval { justify-items: start; text-align: left; }
 }

@@ -14,12 +14,17 @@ def get_report_pdf(scan_id: str, scan: Scan = Depends(require_scan)):
     if scan.status != ScanStatus.RENDERED:
         raise HTTPException(status_code=400, detail="Scan not yet complete")
 
-    report_path = os.path.join(scan.output_path, "report.pdf")
-    if not os.path.exists(report_path):
+    if not scan.output_path:
         raise HTTPException(status_code=404, detail="Report not generated yet")
+
+    report_path = os.path.join(scan.output_path, "doctor_report.pdf")
+    if not os.path.isfile(report_path):
+        report_path = os.path.join(scan.output_path, "report.pdf")
+        if not os.path.isfile(report_path):
+            raise HTTPException(status_code=404, detail="Report not generated yet")
 
     return FileResponse(
         report_path,
         media_type="application/pdf",
-        filename=f"wound_report_{scan_id}.pdf"
+        filename=f"wound_clinician_report_{scan_id}.pdf"
     )

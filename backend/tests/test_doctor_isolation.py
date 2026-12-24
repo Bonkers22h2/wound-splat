@@ -1,4 +1,5 @@
 """Real HTTP/session tests: removing an ownership check must disclose data here."""
+from datetime import datetime, timezone
 from pathlib import Path
 import sys
 
@@ -35,7 +36,8 @@ def accounts(tmp_path, monkeypatch):
     iteration.mkdir(parents=True)
     for name in ['wound_only.ply', 'points_full.ply', 'point_cloud.ply', 'wound_splat.ply', 'wound_mesh.ply']:
         (iteration / name).write_bytes(b'private-geometry')
-    (root / 'report.pdf').write_bytes(b'private-report')
+    (root / "report.pdf").write_bytes(b"private-patient-report")
+    (root / "doctor_report.pdf").write_bytes(b"private-doctor-report")
     (root / 'overlay.png').write_bytes(b'private-overlay')
     (root / 'frame.jpg').write_bytes(b'private-frame')
     monkeypatch.setattr(tissue, 'select_frame', lambda _: root / 'frame.jpg')
@@ -115,12 +117,24 @@ def test_direct_resources_require_the_owner_even_when_files_exist(accounts, path
     for i, api in enumerate(clients[:2]):
         own = api.get(path.format(id=f'scan-{i}'))
         assert own.status_code == 200
+        if path == "/reports/{id}/pdf":
+            assert own.content == b"private-doctor-report"
         for foreign in [f'scan-{1-i}', 'legacy-scan', 'missing']:
             denied = api.get(path.format(id=foreign))
             assert denied.status_code == 404
             assert 'no-store' in denied.headers.get('cache-control', '')
         assert 'no-store' in own.headers.get('cache-control', '')
     assert clients[2].get(path.format(id='scan-0')).status_code == 401
+
+
+def test_clinician_report_download_falls_back_to_legacy_report(accounts):
+    clients, _, _, _, tmp_path = accounts
+    (tmp_path / 'output' / 'doctor_report.pdf').unlink()
+
+    response = clients[0].get('/reports/scan-0/pdf')
+
+    assert response.status_code == 200
+    assert response.content == b'private-patient-report'
 
 
 def test_foreign_upload_and_analysis_cannot_write_or_run(accounts):
@@ -135,4 +149,8 @@ def test_foreign_upload_and_analysis_cannot_write_or_run(accounts):
     assert list((tmp_path / 'uploads').iterdir()) == []
     own = api.post(f'/scans/upload/{patients[1]}', files={'file': ('v.mp4', b'own video', 'video/mp4')})
     assert own.status_code == 200
+    uploaded_scan = db.query(Scan).filter(Scan.id == own.json()['scan_id']).one()
+    date_uploaded = datetime.now(timezone.utc).date().isoformat()
+    assert uploaded_scan.video_filename == f'Patient_1_{date_uploaded}.mp4'
+    assert Path(uploaded_scan.video_path).name == f"{uploaded_scan.id}.mp4"
     assert clients[0].get(f'/scans/{own.json()["scan_id"]}').status_code == 404
