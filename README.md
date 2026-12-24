@@ -126,17 +126,17 @@ python -m pip install --upgrade pip
 ```
 
 ### 3. Install PyTorch (CUDA 12.6 build) — do this FIRST
-`requirements.txt` pins the CUDA wheels `torch==2.12.0+cu126` (and matching `torchvision`). These are **not** on the default PyPI index, so install them from the PyTorch CUDA index before anything else:
+`requirements.txt` pins the CUDA wheels `torch==2.13.0+cu126` (and matching `torchvision`). These are **not** on the default PyPI index, so install them from the PyTorch CUDA index before anything else:
 
 ```powershell
-pip install torch==2.12.0+cu126 torchvision==0.27.0+cu126 `
+pip install torch==2.13.0+cu126 torchvision==0.28.0+cu126 `
   --index-url https://download.pytorch.org/whl/cu126
 ```
 
 Verify CUDA is visible to PyTorch:
 ```powershell
 python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
-# expect: 2.12.0+cu126 True
+# expect: 2.13.0+cu126 True
 ```
 
 ### 4. Install the remaining Python dependencies
@@ -146,6 +146,9 @@ pip install -r requirements.txt --extra-index-url https://download.pytorch.org/w
 > The `--extra-index-url` flag lets pip re-resolve the pinned `+cu126` torch lines without error.
 >
 > **Note:** `requirements.txt` references `diff-gaussian-rasterization` and `simple-knn` via **relative paths** (`../gaussian-splatting/submodules/...`), so it is portable — but that means you must run `pip install -r requirements.txt` **from the `backend/` directory** for them to resolve. These are the CUDA extensions; because they build with MSVC, pip may fail to compile them at this step (the build environment is loaded in Step 5). If so, that's expected — let Step 5 build them. To install only the Python deps here and defer the extensions, you can temporarily comment out those two lines and rely on Step 5.
+
+After changing the PyTorch version, rebuild both CUDA extensions and verify a
+complete reconstruction and tissue analysis on the target GPU before use.
 
 ### 5. Compile the 3DGS CUDA extensions
 These must be built with the MSVC + CUDA toolchain. Open a **"x64 Native Tools Command Prompt for VS 2022"**, or initialize the environment manually, then activate the venv and build:
@@ -398,7 +401,7 @@ wound-splat/
 | Symptom | Cause / Fix |
 |---|---|
 | `torch.cuda.is_available()` is `False` | Wrong torch build or driver. Reinstall torch from the `cu126` index (Step 3) and update your NVIDIA driver. |
-| `pip install -r requirements.txt` fails on `torch==2.12.0+cu126` | You skipped Step 3 / the `--extra-index-url` flag. Add `--extra-index-url https://download.pytorch.org/whl/cu126`. |
+| `pip install -r requirements.txt` fails on `torch==2.13.0+cu126` | You skipped Step 3 / the `--extra-index-url` flag. Add `--extra-index-url https://download.pytorch.org/whl/cu126`. |
 | Compiling extensions fails with `cl.exe not found` | The MSVC environment isn't loaded. Run `vcvars64.bat` (or use the *x64 Native Tools Command Prompt*) before `pip install --no-build-isolation .`. |
 | `colmap` / `ffmpeg` "not recognized" | Not on PATH. Add their folders to PATH and open a **new** terminal. |
 | Frontend loads but data/3D model never appears | Backend not running on port 8000, or started without the MSVC env. Check Terminal 1 for CUDA-extension import errors. |

@@ -141,12 +141,13 @@ tissue-venv/Scripts/python.exe -m pip install -r tissue/requirements.txt \
 
 Training runs locally on an RTX 4050 Laptop (6 GB VRAM, driver 610.62).
 
-Verified on 2026-09-09 after install:
+Historically verified on 2026-09-09 after install (the security-updated 2.13
+requirements need a fresh GPU verification):
 
 | Check | Result |
 |---|---|
 | `torch.cuda.is_available()` | True, RTX 4050 Laptop GPU detected |
-| torch version matches backend | 2.12.0+cu126, same as `backend/requirements.txt` |
+| torch version at that time | 2.12.0+cu126 |
 | `mit_b3` encoder present in `segmentation_models_pytorch` | yes |
 | `smp.Unet(encoder_name="mit_b3", decoder_attention_type="scse", classes=4)` | builds, 47.5M parameters |
 | Output shape for a 256×256 input | `(1, 4, 256, 256)` — correct |
@@ -290,7 +291,7 @@ git.
 ### Why this environment is separate from the backend
 
 `backend/venv` contains **compiled** CUDA extensions — `diff_gaussian_rasterization`
-and `simple_knn` — built against torch 2.12.0+cu126. If a pip install moves the
+and `simple_knn` — existing copies may have been built against torch 2.12.0+cu126. If a pip install moves the
 torch version, those stop matching and must be rebuilt with the full CUDA
 toolchain. Installing experimental packages into the backend risks breaking the
 working reconstruction pipeline for no gain.
