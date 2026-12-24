@@ -41,6 +41,10 @@ jobs:
         run: python -m pip_audit --local --ignore-vuln CVE-2026-137940
       - name: Audit tissue direct dependencies
         run: python -m pip_audit -r ../tissue/requirements.txt --no-deps --disable-pip --ignore-vuln CVE-2026-137940
+      - name: Audit upstream PyTorch releases
+        run: |
+          python -c 'import os,pathlib,re; paths=["requirements.txt","../tissue/requirements.txt"]; pairs=[set(re.findall(r"^(torch(?:vision)?)==([0-9]+(?:\.[0-9]+)+)\+cu[0-9]+",pathlib.Path(p).read_text(),re.M)) for p in paths]; assert pairs[0] == pairs[1] and {n for n,v in pairs[0]} == {"torch","torchvision"}, "Backend and tissue CUDA versions must match"; pathlib.Path(os.environ["RUNNER_TEMP"],"torch-pypi-audit.txt").write_text("".join(f"{n}=={v}\n" for n,v in sorted(pairs[0])))'
+          python -m pip_audit -r "$RUNNER_TEMP/torch-pypi-audit.txt" --no-deps --disable-pip
       - name: Run backend tests
         run: python -m pytest -q
 

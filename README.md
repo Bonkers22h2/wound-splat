@@ -420,8 +420,9 @@ credentials are needed: the email tests use simulated delivery.
 
 These checks do not run the GPU reconstruction pipeline, the tissue model, or
 live email delivery. Test those separately in the intended runtime environment.
-The Python CI audit covers the installed CPU test environment and pinned direct
-tissue dependencies, not CUDA wheels or all tissue runtime transitive packages.
+The Python CI audit covers the installed CPU test environment, pinned direct
+tissue dependencies, and the corresponding upstream PyTorch release versions.
+It cannot fully check CUDA-specific wheels or all tissue runtime transitive packages.
 It temporarily ignores `CVE-2026-137940` in Pillow
 13.0.0 because no patched PyPI release was available when configured and this
 application does not use the affected ImageMath operation. Remove that exception
