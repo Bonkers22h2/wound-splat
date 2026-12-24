@@ -64,18 +64,17 @@ function loadComponent(filename) {
 const Navbar = loadComponent(resolve(srcRoot, 'app/components/Navbar.js')).default
 const Dashboard = loadComponent(resolve(srcRoot, 'app/dashboard/page.js')).default
 
-test('trend card provides separate numeric axes, dates and accessible values', () => {
+test('comparison uses actual calibrated measurements and exposes clear deltas', () => {
   const { ReviewContent } = loadComponent(resolve(srcRoot, 'app/longitudinal/ReviewContent.js'))
   const scans = [
     { id: 'a', created_at: '2026-12-01T00:00:00Z', measurements: { scale_calibrated: true, volume_cm3: 2, max_depth_mm: 3 } },
     { id: 'b', created_at: '2026-12-11T00:00:00Z', measurements: { scale_calibrated: true, volume_cm3: 4, max_depth_mm: 2 } },
   ]
   const markup = renderToStaticMarkup(createElement(ReviewContent, { patient: { id: 'p' }, scans }))
-  assert.match(markup, /Volume \(cm³\)/)
-  assert.match(markup, /Max depth \(mm\)/)
-  assert.match(markup, /Dec 1, 2026/)
-  assert.match(markup, /Dec 11, 2026/)
-  assert.match(markup, /View exact trend values/)
+  assert.match(markup, /Cavity Volume/)
+  assert.match(markup, /Max Depth/)
+  assert.match(markup, /2\.00 cm³/)
+  assert.match(markup, /4\.00 cm³/)
   assert.match(markup, /Increase/)
   assert.match(markup, /Decrease/)
   assert.doesNotMatch(markup, /class="delta negative"/)
@@ -137,12 +136,12 @@ test('clinic branding is configurable in navbar and dashboard without using cach
 test('longitudinal opens the scan-comparison screen while keeping wound management controls', () => {
   const Page = loadComponent(resolve(srcRoot, 'app/longitudinal/page.tsx')).default
   const markup = renderToStaticMarkup(createElement(Page))
-  assert.match(markup, /<h1[^>]*>Scan comparison<\/h1>/)
+  assert.match(markup, /<h1[^>]*>Wound progress<\/h1>/)
   assert.match(markup, /Select patient and tracked wound/)
   assert.match(markup, /New wound/)
   assert.match(markup, /Refresh/)
   assert.doesNotMatch(markup, /Preview sample data|Maria Santos|PT-001|WS-00/)
-  assert.doesNotMatch(markup, /<h1[^>]*>Wound progress<\/h1>/)
+  assert.doesNotMatch(markup, /<h1[^>]*>Scan comparison<\/h1>/)
 })
 
 test('longitudinal patient selector is searchable with autocomplete suggestions', () => {
@@ -162,7 +161,7 @@ test('saved demo measurements cannot populate the real comparison table or graph
   }))
   assert.doesNotMatch(markup, /Demo measurements|Show demo|Synthetic preview|3\.00 cm³/)
   assert.equal((markup.match(/<circle /g) || []).length, 0)
-  assert.match(markup, /aria-label="Actual calibrated volume and depth/)
+  assert.match(markup, /Measurement differences/)
   assert.match(markup, /Unavailable/)
   assert.match(markup, /Uncalibrated/)
 })
@@ -180,7 +179,7 @@ test('live measurement and tissue values drive the comparison instead of stored 
   assert.match(markup, /-4\.45 cm³/)
   assert.match(markup, /43\.2%/)
   assert.match(markup, /36\.0%/)
-  assert.equal((markup.match(/<circle /g) || []).length, 4)
+  assert.equal((markup.match(/<circle /g) || []).length, 0)
   assert.doesNotMatch(markup.replace(/<[^>]*>/g, ''), /\b999\b|\b888\b|Synthetic preview|Show demo/)
 
 })
@@ -208,7 +207,7 @@ test('standalone viewer makes measurement failures visible with retry', () => {
 test('a calibrated scan with withheld geometry retains its calibration badge without plotting numbers', () => {
   const { ReviewContent } = loadComponent(resolve(srcRoot, 'app/longitudinal/ReviewContent.js'))
   const markup = renderToStaticMarkup(createElement(ReviewContent, { patient: { id: 'p' }, scans: [{ id: 'withheld', scale_calibrated: true, measurements: null }] }))
-  assert.match(markup, /mini-status calibrated/)
+  assert.match(markup, /contextCalibration calibrated/)
   assert.equal((markup.match(/<circle /g) || []).length, 0)
   assert.match(markup, /Unavailable/)
 })
@@ -302,8 +301,8 @@ test('return to Longitudinal restores the chosen baseline and 3D tab', () => {
     patient: { id: 'p' }, scans: ['a', 'b', 'c'].map(id => ({ id })),
     preferredScanId: 'c', baselineId: 'a', initialView: '3d',
   }))
-  assert.match(markup, /value="a" selected=""/)
-  assert.match(markup, /aria-selected="true"[^>]*>3D \/ Tissue Preview/)
+  assert.match(markup, /aria-label="Baseline scan"[^>]*value="Visit 1 · Date unavailable"/)
+  assert.match(markup, /aria-selected="true"[^>]*>Single scan &amp; tissue/)
   const href = [...markup.matchAll(/href="([^"]+)"/g)].map(m => m[1]).find(value => value.startsWith('/tissue/c'))
   assert.equal(new URL(href, 'http://local').searchParams.get('returnTo'), '/longitudinal?patient=p&scan=c&baseline=a&view=3d')
 })

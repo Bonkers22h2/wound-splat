@@ -141,10 +141,14 @@ export default function AdminPage() {
 
   useEffect(() => {
     if (portalCodePatient) {
+      const prevOverflow = document.body.style.overflow
+      document.body.style.overflow = 'hidden'
       portalCodeCloseRef.current?.focus()
-    } else {
-      portalCodeTriggerRef.current?.focus?.()
+      return () => {
+        document.body.style.overflow = prevOverflow
+      }
     }
+    portalCodeTriggerRef.current?.focus?.()
   }, [portalCodePatient])
 
   const createPatient = async () => {
@@ -241,9 +245,11 @@ export default function AdminPage() {
       <Navbar />
       {portalCodePatient && (
         <div
-          style={{
-            position: 'fixed', inset: 0, zIndex: 1000, display: 'grid', placeItems: 'center',
-            padding: '20px', background: 'rgba(10, 15, 13, 0.62)',
+          className="modal-backdrop"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !portalCodeLoading) {
+              closePortalCode()
+            }
           }}
         >
           <section
@@ -272,11 +278,11 @@ export default function AdminPage() {
                 }
               }
             }}
-            className="card"
-            style={{ width: 'min(100%, 520px)', padding: '24px', boxShadow: '0 24px 80px rgba(0,0,0,.28)' }}
+            className="card modal-card"
+            style={{ boxShadow: '0 24px 80px rgba(0,0,0,.28)' }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: '16px' }}>
-              <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: '12px' }}>
+              <div style={{ minWidth: 0 }}>
                 <div className="eyebrow">Patient access</div>
                 <h2 id="patient-access-code-title" className="card-title" style={{ fontSize: '20px', marginTop: '4px' }}>
                   {portalCode ? 'Access code ready' : 'Create an access code'}
@@ -284,27 +290,28 @@ export default function AdminPage() {
                 <p className="helper" style={{ marginTop: '8px' }}>
                   {portalCodePatient.name} can use this code to open their patient portal.
                 </p>
-                <Link href="/patient" target="_blank" rel="noreferrer" className="auth-inline-link">
-                  Open patient portal page
-                </Link>
               </div>
               <button ref={portalCodeCloseRef} type="button" className="btn btn-secondary" onClick={closePortalCode} disabled={portalCodeLoading} aria-label="Close access code dialog">
                 Close
               </button>
             </div>
+            <Link href="/patient" target="_blank" rel="noreferrer" className="btn btn-secondary btn-block" style={{ marginTop: '12px' }}>
+              Open patient portal page
+            </Link>
 
             {portalCodeLoading && <p role="status" className="helper" style={{ marginTop: '18px' }}>Working…</p>}
             {portalCode && (
               <>
-                <label className="label" htmlFor="generated-patient-code" style={{ marginTop: '20px' }}>One-time patient access code</label>
-                <input
-                  id="generated-patient-code"
-                  className="input mono-code"
-                  value={portalCode.code}
-                  readOnly
-                  onFocus={event => event.target.select()}
-                  style={{ marginTop: '8px', fontSize: '18px', letterSpacing: '1px' }}
-                />
+                <label className="label" htmlFor="generated-patient-code" style={{ marginTop: '18px', display: 'block' }}>One-time patient access code</label>
+                <div className="modal-code-box" style={{ marginTop: '8px' }}>
+                  <input
+                    id="generated-patient-code"
+                    className="input mono-code modal-code-value"
+                    value={portalCode.code}
+                    readOnly
+                    onFocus={event => event.target.select()}
+                  />
+                </div>
                 <p className="helper" style={{ marginTop: '10px' }}>
                   Expires {new Date(portalCode.expires_at).toLocaleString()}. It is used once to open a patient session.
                 </p>
@@ -312,7 +319,7 @@ export default function AdminPage() {
                   Copy or send it now. Closing this window hides the code and it cannot be shown again. Closing does not invalidate it.
                   Generating a replacement revokes this unused code.
                 </div>
-                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: '16px' }}>
+                <div className="mobile-record-actions" style={{ marginTop: '16px' }}>
                   <button type="button" className="btn btn-primary" onClick={copyPortalCode}>
                     {portalCodeCopied ? 'Copied' : 'Copy code'}
                   </button>
@@ -413,7 +420,6 @@ export default function AdminPage() {
                       setQueuePage(1)
                       setRefreshTick(t => t + 1)
                     }}
-                    style={{ minHeight: '36px', padding: '7px 12px' }}
                   >
                     <Icon name="refresh" size={14} />
                     Refresh
@@ -433,56 +439,103 @@ export default function AdminPage() {
                   </span>
                 </div>
               ) : (
-                <div className="table-wrap">
-                  <table className="table">
-                    <thead>
-                      <tr><th>Patient</th><th>Video</th><th>Status</th><th>Progress</th><th>Submitted</th><th></th></tr>
-                    </thead>
-                    <tbody>
-                      {pagedQueue.map(scan => {
-                        const patient = patientMap.get(scan.patient_id)
-                        return (
-                          <tr key={scan.id}>
-                            <td>
-                              {patient ? (
-                                <div>
-                                  <strong style={{ display: 'block' }}>{patient.name}</strong>
-                                  <span className="mono-code" style={{ fontSize: '12px' }}>{patient.patient_code}</span>
-                                </div>
-                              ) : (
-                                <strong className="mono-code">{scan.patient_id?.slice(0, 8)}…</strong>
-                              )}
-                            </td>
-                            <td>{scan.video_filename}</td>
-                            <td><span className={`status status-${scan.status}`}>{scan.status}</span><ScanFailure scan={scan} /></td>
-                            <td style={{ minWidth: '180px' }}>
-                              {scan.status === 'processing' ? (
-                                <>
-                                  <div style={{ fontSize: '12px', color: 'var(--text)', marginBottom: '6px' }}>
-                                    {scan.current_step_name ? `Step ${scan.current_step}/7 · ${scan.current_step_name}` : 'Starting…'}
+                <>
+                  <div className="table-wrap desktop-table-only">
+                    <table className="table">
+                      <thead>
+                        <tr><th>Patient</th><th>Video</th><th>Status</th><th>Progress</th><th>Submitted</th><th></th></tr>
+                      </thead>
+                      <tbody>
+                        {pagedQueue.map(scan => {
+                          const patient = patientMap.get(scan.patient_id)
+                          return (
+                            <tr key={scan.id}>
+                              <td>
+                                {patient ? (
+                                  <div>
+                                    <strong style={{ display: 'block' }}>{patient.name}</strong>
+                                    <span className="mono-code" style={{ fontSize: '12px' }}>{patient.patient_code}</span>
                                   </div>
-                                  <div className="progress-bar">
-                                    <div style={{ width: `${scan.progress_percent || 0}%`, transition: 'width .5s ease' }} />
+                                ) : (
+                                  <strong className="mono-code">{scan.patient_id?.slice(0, 8)}…</strong>
+                                )}
+                              </td>
+                              <td>{scan.video_filename}</td>
+                              <td><span className={`status status-${scan.status}`}>{scan.status}</span><ScanFailure scan={scan} /></td>
+                              <td style={{ minWidth: '180px' }}>
+                                {scan.status === 'processing' ? (
+                                  <>
+                                    <div style={{ fontSize: '12px', color: 'var(--text)', marginBottom: '6px' }}>
+                                      {scan.current_step_name ? `Step ${scan.current_step}/7 · ${scan.current_step_name}` : 'Starting…'}
+                                    </div>
+                                    <div className="progress-bar">
+                                      <div style={{ width: `${scan.progress_percent || 0}%`, transition: 'width .5s ease' }} />
+                                    </div>
+                                  </>
+                                ) : '—'}
+                              </td>
+                              <td className="muted">{scan.created_at ? new Date(scan.created_at).toLocaleString() : '—'}</td>
+                              <td>
+                                {scan.status === 'rendered' ? (
+                                  <div className="assessment-actions">
+                                    <Link href={`/longitudinal?scan=${encodeURIComponent(scan.id)}`} className="btn btn-secondary">
+                                      Review 3D
+                                    </Link>
                                   </div>
-                                </>
-                              ) : '—'}
-                            </td>
-                            <td className="muted">{scan.created_at ? new Date(scan.created_at).toLocaleString() : '—'}</td>
-                            <td>
-                              {scan.status === 'rendered' ? (
-                                <div className="assessment-actions">
-                                  <Link href={`/longitudinal?scan=${encodeURIComponent(scan.id)}`} className="btn btn-secondary" style={{ minHeight: '34px', padding: '6px 10px', fontSize: '13px' }}>
-                                    Review 3D
-                                  </Link>
-                                </div>
-                              ) : ''}
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                                ) : ''}
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="mobile-cards-only" style={{ padding: '12px' }}>
+                    {pagedQueue.map(scan => {
+                      const patient = patientMap.get(scan.patient_id)
+                      return (
+                        <article key={scan.id} className="mobile-record-card">
+                          <div className="mobile-record-head">
+                            <div style={{ minWidth: 0 }}>
+                              <strong className="mobile-record-title">{scan.video_filename}</strong>
+                              <div className="mobile-record-meta">
+                                {patient ? (
+                                  <>
+                                    {patient.name} · <span className="mono-code">{patient.patient_code}</span>
+                                  </>
+                                ) : (
+                                  <span className="mono-code">{scan.patient_id?.slice(0, 8)}…</span>
+                                )}
+                              </div>
+                            </div>
+                            <span className={`status status-${scan.status}`}>{scan.status}</span>
+                          </div>
+                          <div className="mobile-record-meta">
+                            {scan.created_at ? new Date(scan.created_at).toLocaleString() : '—'}
+                          </div>
+                          {scan.status === 'processing' && (
+                            <div>
+                              <div className="mobile-record-meta" style={{ marginBottom: '6px' }}>
+                                {scan.current_step_name ? `Step ${scan.current_step}/7 · ${scan.current_step_name}` : 'Starting…'}
+                              </div>
+                              <div className="progress-bar">
+                                <div style={{ width: `${scan.progress_percent || 0}%`, transition: 'width .5s ease' }} />
+                              </div>
+                            </div>
+                          )}
+                          <ScanFailure scan={scan} />
+                          {scan.status === 'rendered' && (
+                            <div className="mobile-record-actions">
+                              <Link href={`/longitudinal?scan=${encodeURIComponent(scan.id)}`} className="btn btn-secondary">
+                                Review 3D
+                              </Link>
+                            </div>
+                          )}
+                        </article>
+                      )
+                    })}
+                  </div>
+                </>
               )}
             </div>
           )}
@@ -494,7 +547,6 @@ export default function AdminPage() {
                 <div className="patient-records-controls">
                   <input
                     className="input"
-                    style={{ height: '38px' }}
                     value={query}
                     onChange={e => {
                       setQuery(e.target.value)
@@ -524,64 +576,115 @@ export default function AdminPage() {
                   </span>
                 </div>
               ) : (
-                <div className="table-wrap">
-                  <table className="table">
-                    <thead>
-                      <tr><th>Patient</th><th>Code</th><th>Registered</th><th>Portal access code</th><th>Status</th><th></th></tr>
-                    </thead>
-                    <tbody>
-                      {pagedPatients.map(p => (
-                        <tr key={p.id}>
-                          <td>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                              <span className="record-avatar">{p.name?.slice(0, 2).toUpperCase()}</span>
-                              <strong>{p.name}</strong>
+                <>
+                  <div className="table-wrap desktop-table-only">
+                    <table className="table">
+                      <thead>
+                        <tr><th>Patient</th><th>Code</th><th>Registered</th><th>Portal access code</th><th>Status</th><th></th></tr>
+                      </thead>
+                      <tbody>
+                        {pagedPatients.map(p => (
+                          <tr key={p.id}>
+                            <td>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                <span className="record-avatar">{p.name?.slice(0, 2).toUpperCase()}</span>
+                                <strong>{p.name}</strong>
+                              </div>
+                            </td>
+                            <td className="mono-code">{p.patient_code}</td>
+                            <td className="muted">{p.created_at ? new Date(p.created_at).toLocaleDateString() : '—'}</td>
+                            <td>
+                              {p.last_portal_code ? (
+                                <>
+                                  <div className="muted" style={{ fontSize: '12px', marginBottom: '5px' }}>
+                                    Last generated {new Date(p.last_portal_code.generated_at).toLocaleString()}
+                                  </div>
+                                  <span className={`status ${p.last_portal_code.used ? 'status-rendered' : 'status-warning'}`}>
+                                    {p.last_portal_code.used ? 'Used' : 'Not used'}
+                                  </span>
+                                </>
+                              ) : <span className="muted">No code generated</span>}
+                            </td>
+                            <td><span className="status status-rendered">Active</span></td>
+                            <td>
+                              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary"
+                                  onClick={() => {
+                                    setSelectedPatient(p)
+                                    setQueuePage(1)
+                                    setTab('queue')
+                                  }}
+                                >
+                                  View scans
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-primary"
+                                  onClick={() => generatePortalCode(p)}
+                                >
+                                  Generate patient access code
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="mobile-cards-only" style={{ padding: '12px' }}>
+                    {pagedPatients.map(p => (
+                      <article key={p.id} className="mobile-record-card">
+                        <div className="mobile-record-head">
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                            <span className="record-avatar">{p.name?.slice(0, 2).toUpperCase()}</span>
+                            <div style={{ minWidth: 0 }}>
+                              <strong className="mobile-record-title">{p.name}</strong>
+                              <div className="mono-code" style={{ fontSize: '12px' }}>{p.patient_code}</div>
                             </div>
-                          </td>
-                          <td className="mono-code">{p.patient_code}</td>
-                          <td className="muted">{p.created_at ? new Date(p.created_at).toLocaleDateString() : '—'}</td>
-                          <td>
-                            {p.last_portal_code ? (
-                              <>
-                                <div className="muted" style={{ fontSize: '12px', marginBottom: '5px' }}>
-                                  Last generated {new Date(p.last_portal_code.generated_at).toLocaleString()}
-                                </div>
-                                <span className={`status ${p.last_portal_code.used ? 'status-rendered' : 'status-warning'}`}>
-                                  {p.last_portal_code.used ? 'Used' : 'Not used'}
-                                </span>
-                              </>
-                            ) : <span className="muted">No code generated</span>}
-                          </td>
-                          <td><span className="status status-rendered">Active</span></td>
-                          <td>
-                            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                              <button
-                                type="button"
-                                className="btn btn-secondary"
-                                style={{ minHeight: '34px', padding: '6px 10px', fontSize: '13px' }}
-                                onClick={() => {
-                                  setSelectedPatient(p)
-                                  setQueuePage(1)
-                                  setTab('queue')
-                                }}
-                              >
-                                View scans
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-primary"
-                                style={{ minHeight: '34px', padding: '6px 10px', fontSize: '13px' }}
-                                onClick={() => generatePortalCode(p)}
-                              >
-                                Generate patient access code
-                              </button>
+                          </div>
+                          <span className="status status-rendered">Active</span>
+                        </div>
+                        <div className="mobile-record-meta">
+                          Registered: {p.created_at ? new Date(p.created_at).toLocaleDateString() : '—'}
+                        </div>
+                        <div className="mobile-record-meta">
+                          {p.last_portal_code ? (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                              <span>Access code:</span>
+                              <span className={`status ${p.last_portal_code.used ? 'status-rendered' : 'status-warning'}`}>
+                                {p.last_portal_code.used ? 'Used' : 'Not used'}
+                              </span>
                             </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                          ) : (
+                            'Portal code: No code generated'
+                          )}
+                        </div>
+                        <div className="mobile-record-actions">
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            onClick={() => {
+                              setSelectedPatient(p)
+                              setQueuePage(1)
+                              setTab('queue')
+                            }}
+                          >
+                            View scans
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            onClick={() => generatePortalCode(p)}
+                          >
+                            Access code
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                </>
               )}
             </div>
           )}
@@ -617,7 +720,7 @@ export default function AdminPage() {
                 </div>
                 <button
                   type="button"
-                  className="btn btn-primary"
+                  className="btn btn-primary mobile-btn-block"
                   onClick={createPatient}
                   disabled={!newPatient.name.trim() || !newPatient.patient_code.trim()}
                 >

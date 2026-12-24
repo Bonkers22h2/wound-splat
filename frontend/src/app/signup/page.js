@@ -63,13 +63,13 @@ export default function SignupPage() {
   ]
 
   return (
-    <main className="auth-shell">
+    <main className="auth-shell auth-entry">
       <section className="auth-panel">
         <div className="auth-form-wrap">
           <div className="auth-topbar">
-            <Link href="/" className="auth-back-link">
+            <Link href="/login" className="auth-back-link">
               <Icon name="arrowLeft" size={15} />
-              <span>Back to home</span>
+              <span>Back to sign in</span>
             </Link>
             <Link href="/" className="auth-mobile-brand">
               <span className="brand-mark brand-mark-sm" aria-hidden="true">
@@ -112,6 +112,10 @@ export default function SignupPage() {
                 id="signup-email"
                 name="email"
                 type="email"
+                inputMode="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 autoComplete="email"
                 className={`input ${fieldError('email') ? 'input-error' : ''}`}
                 value={email}

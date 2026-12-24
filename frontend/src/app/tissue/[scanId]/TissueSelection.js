@@ -16,6 +16,7 @@ export default function TissueSelection({ scanId, embedded = false, onResult, re
   const [interacting, setInteracting] = useState(false)
   const [error, setError] = useState(null)
   const [version, setVersion] = useState(0)
+  const [showOriginalOverlay, setShowOriginalOverlay] = useState(false)
   const edited = useRef(false)
   const inFlight = useRef(false)
   const matches = box && result?.box && ['left', 'top', 'right', 'bottom'].every((key) => box[key] === result.box[key])
@@ -66,7 +67,15 @@ export default function TissueSelection({ scanId, embedded = false, onResult, re
     {!embedded && <Navbar />}
     <section className={embedded ? 'embedded-tissue' : 'page'}>
       <div className={embedded ? undefined : 'page-container'}>
-        {!embedded && <Link href={back.href} style={{ fontSize: '13px', color: '#0F766E', textDecoration: 'none', fontWeight: 700 }}>← {back.label}</Link>}
+        {!embedded && (
+          <Link
+            href={back.href}
+            className="btn-link"
+            style={{ display: 'inline-flex', alignItems: 'center', minHeight: '44px', paddingLeft: 0, textDecoration: 'none' }}
+          >
+            ← {back.label}
+          </Link>
+        )}
         <div className="page-header" style={{ marginTop: '12px', marginBottom: '18px' }}>
           <div><div className="eyebrow">Scan review</div><h1 className="page-title">Wound tissue analysis</h1><p className="page-subtitle">Select the wound area and validate the tissue breakdown.</p></div>
           {result && <span className={`status ${result.no_wound_detected ? 'status-failed' : 'status-calibrated'}`}>{result.no_wound_detected ? 'No wound detected' : 'Analysis complete'}</span>}
@@ -87,11 +96,9 @@ export default function TissueSelection({ scanId, embedded = false, onResult, re
           <section className="tissue-panel" aria-busy={busy}>
             <h2 className="card-title" style={{ marginBottom: '8px' }}>Analysis controls</h2>
             <p className="helper">Keep the selection close to the wound to exclude healthy skin and reference objects.</p>
-            <button onClick={analyse} disabled={!canAnalyse} style={{
-              width: '100%', marginTop: '14px', padding: '11px', borderRadius: '9px', fontWeight: 750, fontSize: '13px',
-              border: '1px solid #0F766E', background: canAnalyse ? '#0F766E' : '#F1F5F9',
-              color: canAnalyse ? 'white' : '#94A3B8', cursor: canAnalyse ? 'pointer' : 'not-allowed',
-            }}>{loading ? 'Loading saved result…' : busy ? 'Analysing…' : box ? 'Analyse tissue' : 'Select the wound first'}</button>
+            <button type="button" className="btn btn-primary btn-block" onClick={analyse} disabled={!canAnalyse} style={{ marginTop: '14px' }}>
+              {loading ? 'Loading saved result…' : busy ? 'Analysing…' : box ? 'Analyse tissue' : 'Select the wound first'}
+            </button>
             <p role="status" className="helper" style={{ color: matches ? '#166534' : '#92400E', margin: '14px 0' }}>
               {busy ? 'Analysing the selected area. Please keep this page open.' : result
                 ? matches ? 'Showing the saved result for this selection.' : 'Previous result: the selection has changed. Analyse again to update the results and report.'
@@ -99,10 +106,26 @@ export default function TissueSelection({ scanId, embedded = false, onResult, re
             </p>
             {error && <p role="alert" className="notice notice-error">{error}</p>}
             <TissueBreakdown result={result} />
-            {result && !result.no_wound_detected && <div style={{ marginTop: '1rem' }}>
-              <h3 style={{ fontSize: '13px', marginBottom: '8px' }}>{matches ? 'Labelled wound' : 'Previously labelled wound'}</h3>
-              <img src={scanUrls.tissueOverlay(scanId, version)} alt="Tissue overlay from the last completed analysis" style={{ maxWidth: '100%', borderRadius: '8px' }} />
-            </div>}
+            {result && !result.no_wound_detected && (
+              <div style={{ marginTop: '1rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' }}>
+                  <h3 style={{ fontSize: '13px', margin: 0 }}>{matches ? 'Labelled wound' : 'Previously labelled wound'}</h3>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ minHeight: '36px', padding: '6px 10px', fontSize: '12px' }}
+                    onClick={() => setShowOriginalOverlay(prev => !prev)}
+                  >
+                    {showOriginalOverlay ? 'Show overlay' : 'Compare original'}
+                  </button>
+                </div>
+                <img
+                  src={showOriginalOverlay ? scanUrls.tissueFrame(scanId) : scanUrls.tissueOverlay(scanId, version)}
+                  alt={showOriginalOverlay ? 'Original wound photo' : 'Tissue overlay from the last completed analysis'}
+                  style={{ maxWidth: '100%', borderRadius: '8px' }}
+                />
+              </div>
+            )}
           </section>
         </div>
       </div>

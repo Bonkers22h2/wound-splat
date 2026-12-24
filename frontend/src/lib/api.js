@@ -89,15 +89,47 @@ export const patientPortalApi = {
   listScans: () => requestJson('/patient-portal/scans'),
   scan: (scanId) => requestJson(`/patient-portal/scans/${encodeURIComponent(scanId)}`),
   measurements: (scanId) => requestJson(`/patient-portal/scans/${encodeURIComponent(scanId)}/measurements`),
-  upload: (file, referenceObject) => {
+  upload: (file, referenceObject, onProgress = null) => {
     const formData = new FormData()
     formData.append('file', file)
     if (referenceObject) formData.append('reference_object', referenceObject)
-    return requestJson(
-      '/patient-portal/scans/upload',
-      { method: 'POST', body: formData },
-      { fallback: 'Upload failed. Please try again.' }
-    )
+    if (typeof onProgress !== 'function' || typeof XMLHttpRequest === 'undefined') {
+      return requestJson(
+        '/patient-portal/scans/upload',
+        { method: 'POST', body: formData },
+        { fallback: 'Upload failed. Please try again.' }
+      )
+    }
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', `${API_BASE}/patient-portal/scans/upload`)
+      xhr.withCredentials = true
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && event.total > 0) {
+          onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)))
+        }
+      }
+      xhr.onload = () => {
+        let payload = null
+        try {
+          payload = JSON.parse(xhr.responseText || 'null')
+        } catch {
+          payload = null
+        }
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(payload)
+          return
+        }
+        const defaultMsg = xhr.status === 401
+          ? 'Your session has expired. Please sign in again.'
+          : 'Upload failed. Please try again.'
+        reject(apiError(extractErrorMessage(payload, defaultMsg), xhr.status))
+      }
+      xhr.onerror = () => {
+        reject(apiError('Could not connect to the backend server. Check that the API is running and try again.'))
+      }
+      xhr.send(formData)
+    })
   },
 }
 

@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { scanUrls } from '@/lib/api'
 import { assessmentDate, comparisonCsv, formatMeasurement, measurementDelta, measurementRows, measurementValue, selectPair } from '@/lib/longitudinal.mjs'
@@ -7,6 +7,17 @@ import ReviewViewport from './ReviewViewport'
 import TissueSelection from '../tissue/[scanId]/TissueSelection'
 import styles from './longitudinal.module.css'
 import { reviewHref, standaloneHref } from '@/lib/scanNavigation.mjs'
+
+const subscribeNarrow = (callback) => {
+  if (typeof window === 'undefined' || !window.matchMedia) return () => {}
+  const mq = window.matchMedia('(max-width: 760px)')
+  mq.addEventListener('change', callback)
+  return () => mq.removeEventListener('change', callback)
+}
+const getNarrowSnapshot = () => (
+  typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(max-width: 760px)').matches : false
+)
+const getServerNarrowSnapshot = () => false
 
 const date = value => value ? new Date(value).toLocaleString() : 'Date unavailable'
 const calibrated = scan => scan.scale_calibrated ?? scan.measurements?.scale_calibrated
@@ -61,7 +72,9 @@ export function ReviewContent({ patient, scans, preferredScanId = '', baselineId
     return selected
   })
   const [viewMode, setViewMode] = useState(['side', '3d'].includes(initialView) ? initialView : scans.length > 1 ? 'side' : '3d')
+  const [mobileVisit, setMobileVisit] = useState('b')
   const [showTissue, setShowTissue] = useState(false)
+  const isCompactViewport = useSyncExternalStore(subscribeNarrow, getNarrowSnapshot, getServerNarrowSnapshot)
   const fallback = selectPair(scans, preferredScanId)
   const b = scans.find(s => s.id === pair.b) || scans.find(s => s.id === fallback.b)
   const a = scans.find(s => s.id === pair.a && s.id !== b?.id) || scans.find(s => s.id === fallback.a && s.id !== b?.id)
@@ -155,10 +168,42 @@ export function ReviewContent({ patient, scans, preferredScanId = '', baselineId
         </div><span className="toolbar-status">Real scan data · Views are not spatially registered</span>
       </div>
       <p className={styles.notice}>3D scans are independently centered. Physical measurements require valid calibration; reductions are not a healing determination.</p>
-      {viewMode === 'side' && <div className={styles.sideStage}>
-        {a ? <ReviewViewport key={`a-${a.id}`} scanId={a.id} returnTo={returnTo} onLeave={rememberReview} label={`Scan A · ${label(a)}`} /> : <div className={styles.placeholder}>A second completed scan is needed for side-by-side review.</div>}
-        <ReviewViewport key={`b-${b.id}`} scanId={b.id} returnTo={returnTo} onLeave={rememberReview} label={`Scan B · ${label(b)}`} />
-      </div>}
+      {viewMode === 'side' && (
+        isCompactViewport ? (
+          <div>
+            <div className={styles.mobileVisitTabs} role="tablist" aria-label="Select visit 3D view">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mobileVisit === 'a'}
+                onClick={() => setMobileVisit('a')}
+              >
+                Scan A · {label(a)}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mobileVisit === 'b'}
+                onClick={() => setMobileVisit('b')}
+              >
+                Scan B · {label(b)}
+              </button>
+            </div>
+            <div className={styles.sideStage}>
+              {mobileVisit === 'a' ? (
+                a ? <ReviewViewport key={`a-${a.id}`} scanId={a.id} returnTo={returnTo} onLeave={rememberReview} label={`Scan A · ${label(a)}`} /> : <div className={styles.placeholder}>A second completed scan is needed for side-by-side review.</div>
+              ) : (
+                <ReviewViewport key={`b-${b.id}`} scanId={b.id} returnTo={returnTo} onLeave={rememberReview} label={`Scan B · ${label(b)}`} />
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className={styles.sideStage}>
+            {a ? <ReviewViewport key={`a-${a.id}`} scanId={a.id} returnTo={returnTo} onLeave={rememberReview} label={`Scan A · ${label(a)}`} /> : <div className={styles.placeholder}>A second completed scan is needed for side-by-side review.</div>}
+            <ReviewViewport key={`b-${b.id}`} scanId={b.id} returnTo={returnTo} onLeave={rememberReview} label={`Scan B · ${label(b)}`} />
+          </div>
+        )
+      )}
       {viewMode === '3d' && <>
         <ReviewViewport key={b.id} scanId={b.id} returnTo={returnTo} onLeave={rememberReview} label={label(b)} />
         <div className={`${styles.notice} ${styles.actions}`}>

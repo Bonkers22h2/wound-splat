@@ -26,13 +26,15 @@ function MetricTrendChart({ scans, metric, onSelectScan, selectedScanId }) {
   const { label, unit, color } = metrics.find(item => item.key === metric) || metrics[0]
   const plot = metricPlot(scans, metric)
   const hasValue = plot.points.some(point => point.y !== null)
+  const selectedIndex = scans.findIndex(scan => scan.id === selectedScanId)
+  const selectedScan = selectedIndex >= 0 ? scans[selectedIndex] : null
   return <div className="trend-chart" role="group" aria-label={`${label} progression by actual scan date`}>
     {hasValue ? <figure className="metric-plot">
       <figcaption>{label} ({unit})</figcaption>
       <svg viewBox="0 0 420 190" role="img" aria-label={`${label} (${unit}) by assessment date`}>
         {[0, .5, 1].map(fraction => <g key={fraction}>
           <line x1="52" x2="370" y1={136 - fraction * 112} y2={136 - fraction * 112} stroke="#E2E8F0" />
-          <text x="44" y={140 - fraction * 112} textAnchor="end" fontSize="11" fill="#64748B">
+          <text x="44" y={140 - fraction * 112} textAnchor="end" fontSize="12" fill="#64748B">
             {Number((plot.maximum * fraction).toPrecision(3))}
           </text>
         </g>)}
@@ -44,7 +46,12 @@ function MetricTrendChart({ scans, metric, onSelectScan, selectedScanId }) {
           <circle
             cx={point.x} cy={point.y} r={selectedScanId === scans[index].id ? 7 : 5}
             fill={selectedScanId === scans[index].id ? color : 'white'}
-            stroke={color} strokeWidth="2" role="button" tabIndex="0"
+            stroke={color} strokeWidth="2"
+            style={{ pointerEvents: 'none' }}
+          />
+          <circle
+            cx={point.x} cy={point.y} r={22}
+            fill="transparent" role="button" tabIndex="0"
             aria-label={`Open ${dateLabel(point.date)} scan details: ${formatMeasurement(measurementValue(scans[index], metric), unit)}`}
             onClick={() => onSelectScan?.(scans[index].id)}
             onKeyDown={event => {
@@ -57,9 +64,19 @@ function MetricTrendChart({ scans, metric, onSelectScan, selectedScanId }) {
             <title>{`${dateLabel(point.date)}: ${formatMeasurement(measurementValue(scans[index], metric), unit)} · Select for scan details`}</title>
           </circle>
         </g>)}
-        {plot.first !== null && <text x="52" y="168" textAnchor="start" fontSize="11" fill="#64748B">{dateLabel(plot.first)}</text>}
-        {plot.last !== null && plot.last !== plot.first && <text x="370" y="168" textAnchor="end" fontSize="11" fill="#64748B">{dateLabel(plot.last)}</text>}
+        {plot.first !== null && <text x="52" y="168" textAnchor="start" fontSize="12" fill="#64748B">{dateLabel(plot.first)}</text>}
+        {plot.last !== null && plot.last !== plot.first && <text x="370" y="168" textAnchor="end" fontSize="12" fill="#64748B">{dateLabel(plot.last)}</text>}
       </svg>
+      <div className="trend-selected-readout" aria-live="polite">
+        {selectedScan ? (
+          <>
+            <strong>Scan {selectedIndex + 1} · {dateLabel(assessmentDate(selectedScan))}</strong>
+            <span>{label}: <strong>{formatMeasurement(measurementValue(selectedScan, metric), unit)}</strong></span>
+          </>
+        ) : (
+          <span>Tap any point on the chart to inspect that visit&apos;s exact {label.toLowerCase()}.</span>
+        )}
+      </div>
     </figure> : <p className="empty" role="status">No calibrated {label.toLowerCase()} measurements are available for this wound.</p>}
     <details className="trend-values"><summary>View exact values</summary>
       <div className="table-wrap"><table className="table">

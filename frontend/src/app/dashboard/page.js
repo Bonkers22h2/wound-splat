@@ -244,52 +244,83 @@ export default function DashboardPage() {
                   <span className="helper">Submitted wound videos will appear here with status and 3D review links.</span>
                 </div>
               ) : (
-                <div className="table-wrap">
-                  <table className="table">
-                    <thead>
-                      <tr>
-                        <th>Assessment</th>
-                        <th>Patient</th>
-                        <th>Status</th>
-                        <th>Review</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {pagedAssessments.map(scan => (
-                        <tr key={scan.id}>
-                          <td>
-                            <strong style={{ display: 'block' }}>{scan.video_filename}</strong>
-                            <span className="muted" style={{ fontSize: '12px' }}>
-                              {scan.created_at ? new Date(scan.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
-                            </span>
-                          </td>
-                          <td>
-                            <span style={{ display: 'block', fontWeight: 600 }}>{scan.patient_name || 'Patient'}</span>
-                            <span className="mono-code" style={{ fontSize: '12px' }}>{scan.patient_code || '—'}</span>
-                          </td>
-                          <td>
-                            <span className={`status status-${scan.status}`}>{scan.status}</span>
-                            {scan.status === 'processing' && (
-                              <div className="progress-bar" style={{ marginTop: '6px', minWidth: '96px' }}>
-                                <div style={{ width: `${scan.progress_percent || 0}%` }} />
-                              </div>
-                            )}
-                          </td>
-                          <td>
-                            {scan.status === 'rendered' ? (
-                              <div className="assessment-actions">
-                                <Link href={standaloneHref('viewer', scan.id, '/dashboard')} className="dashboard-card-link">3D View</Link>
-                                <Link href={standaloneHref('tissue', scan.id, '/dashboard')} className="dashboard-card-link">Tissue</Link>
-                              </div>
-                            ) : (
-                              <span className="muted">—</span>
-                            )}
-                          </td>
+                <>
+                  <div className="table-wrap desktop-table-only">
+                    <table className="table">
+                      <thead>
+                        <tr>
+                          <th>Assessment</th>
+                          <th>Patient</th>
+                          <th>Status</th>
+                          <th>Review</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody>
+                        {pagedAssessments.map(scan => (
+                          <tr key={scan.id}>
+                            <td>
+                              <strong style={{ display: 'block' }}>{scan.video_filename}</strong>
+                              <span className="muted" style={{ fontSize: '12px' }}>
+                                {scan.created_at ? new Date(scan.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
+                              </span>
+                            </td>
+                            <td>
+                              <span style={{ display: 'block', fontWeight: 600 }}>{scan.patient_name || 'Patient'}</span>
+                              <span className="mono-code" style={{ fontSize: '12px' }}>{scan.patient_code || '—'}</span>
+                            </td>
+                            <td>
+                              <span className={`status status-${scan.status}`}>{scan.status}</span>
+                              {scan.status === 'processing' && (
+                                <div className="progress-bar" style={{ marginTop: '6px', minWidth: '96px' }}>
+                                  <div style={{ width: `${scan.progress_percent || 0}%` }} />
+                                </div>
+                              )}
+                            </td>
+                            <td>
+                              {scan.status === 'rendered' ? (
+                                <div className="assessment-actions">
+                                  <Link href={standaloneHref('viewer', scan.id, '/dashboard')} className="dashboard-card-link">3D View</Link>
+                                  <Link href={standaloneHref('tissue', scan.id, '/dashboard')} className="dashboard-card-link">Tissue</Link>
+                                </div>
+                              ) : (
+                                <span className="muted">—</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="mobile-cards-only" style={{ padding: '12px' }}>
+                    {pagedAssessments.map(scan => (
+                      <article key={scan.id} className="mobile-record-card">
+                        <div className="mobile-record-head">
+                          <div>
+                            <strong className="mobile-record-title">{scan.video_filename}</strong>
+                            <div className="mobile-record-meta">
+                              {scan.patient_name || 'Patient'} · <span className="mono-code">{scan.patient_code || '—'}</span>
+                            </div>
+                          </div>
+                          <span className={`status status-${scan.status}`}>{scan.status}</span>
+                        </div>
+                        <div className="mobile-record-meta">
+                          {scan.created_at ? new Date(scan.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
+                        </div>
+                        {scan.status === 'processing' && (
+                          <div className="progress-bar">
+                            <div style={{ width: `${scan.progress_percent || 0}%` }} />
+                          </div>
+                        )}
+                        {scan.status === 'rendered' && (
+                          <div className="mobile-record-actions">
+                            <Link href={standaloneHref('viewer', scan.id, '/dashboard')} className="btn btn-primary">3D View</Link>
+                            <Link href={standaloneHref('tissue', scan.id, '/dashboard')} className="btn btn-secondary">Tissue</Link>
+                          </div>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                </>
               )}
             </section>
 
@@ -317,35 +348,58 @@ export default function DashboardPage() {
                     <span className="helper">Register a patient in the Clinical Workspace to begin tracking scans.</span>
                   </div>
                 ) : (
-                  <div className="table-wrap">
-                    <table className="table">
-                      <thead>
-                        <tr>
-                          <th>Patient</th>
-                          <th>Code</th>
-                          <th>Assessments</th>
-                          <th>Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {pagedPatients.map(patient => (
-                          <tr key={patient.id}>
-                            <td>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                <span className="record-avatar">
-                                  {patient.name?.slice(0, 2).toUpperCase() || 'PT'}
-                                </span>
-                                <strong>{patient.name}</strong>
-                              </div>
-                            </td>
-                            <td className="mono-code">{patient.patient_code}</td>
-                            <td className="tabular">{assessmentCountByPatient[patient.id] || 0}</td>
-                            <td><span className="status status-rendered">Active</span></td>
+                  <>
+                    <div className="table-wrap desktop-table-only">
+                      <table className="table">
+                        <thead>
+                          <tr>
+                            <th>Patient</th>
+                            <th>Code</th>
+                            <th>Assessments</th>
+                            <th>Status</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                        </thead>
+                        <tbody>
+                          {pagedPatients.map(patient => (
+                            <tr key={patient.id}>
+                              <td>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                  <span className="record-avatar">
+                                    {patient.name?.slice(0, 2).toUpperCase() || 'PT'}
+                                  </span>
+                                  <strong>{patient.name}</strong>
+                                </div>
+                              </td>
+                              <td className="mono-code">{patient.patient_code}</td>
+                              <td className="tabular">{assessmentCountByPatient[patient.id] || 0}</td>
+                              <td><span className="status status-rendered">Active</span></td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div className="mobile-cards-only" style={{ padding: '12px' }}>
+                      {pagedPatients.map(patient => (
+                        <article key={patient.id} className="mobile-record-card">
+                          <div className="mobile-record-head">
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                              <span className="record-avatar">
+                                {patient.name?.slice(0, 2).toUpperCase() || 'PT'}
+                              </span>
+                              <div style={{ minWidth: 0 }}>
+                                <strong className="mobile-record-title">{patient.name}</strong>
+                                <div className="mono-code" style={{ fontSize: '12px' }}>{patient.patient_code}</div>
+                              </div>
+                            </div>
+                            <span className="status status-rendered">Active</span>
+                          </div>
+                          <div className="mobile-record-meta">
+                            Assessments: <strong className="tabular">{assessmentCountByPatient[patient.id] || 0}</strong>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  </>
                 )}
               </section>
 

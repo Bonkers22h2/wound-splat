@@ -7,6 +7,7 @@ import { scanApi } from '@/lib/api'
 import useWoundViewer from './useWoundViewer'
 import OrientationControls from './OrientationControls'
 import ViewerSidebar from './ViewerSidebar'
+import { returnDestination } from '@/lib/scanNavigation.mjs'
 import { createSnapshotLoader } from '@/lib/reviewSnapshot.mjs'
 import { retainClinicalData } from '@/lib/sessionGuard.mjs'
 
@@ -47,11 +48,24 @@ function ScanViewer({ scanId, returnTo }) {
   }, [scanId, patientPortal])
 
   const viewerReady = !loading && !error
+  const back = returnDestination(returnTo, scanId, false)
 
   return (
     <>
       {!patientPortal && <Navbar />}
       <div className="viewer-shell">
+        <div className="viewer-mobile-bar">
+          <a href={back.href} className="btn btn-secondary">
+            ← {back.label}
+          </a>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => document.getElementById('viewer-details')?.scrollIntoView({ behavior: 'smooth' })}
+          >
+            Measurements &amp; Details
+          </button>
+        </div>
         <div className="viewer-canvas">
           <div ref={mountRef} style={{ width: '100%', height: '100%' }} />
           {loading && (
@@ -76,7 +90,10 @@ function ScanViewer({ scanId, returnTo }) {
           )}
 
           {viewerReady && (
-            <div className="viewer-hint">Drag to rotate · Scroll to zoom · Right-click to pan</div>
+            <div className="viewer-hint">
+              <span className="viewer-hint-desktop">Drag to rotate · Scroll to zoom · Right-click to pan</span>
+              <span className="viewer-hint-touch">1 finger rotate · Pinch zoom · 2 fingers pan</span>
+            </div>
           )}
         </div>
 
