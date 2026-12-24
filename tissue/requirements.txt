@@ -14,7 +14,7 @@
 # --- deep learning ---
 # cu126 wheels are not on PyPI; they come from the extra index URL above.
 # Version matched to backend/requirements.txt so both use one CUDA runtime.
-torch==2.12.0+cu126
+torch==2.13.0
 torchvision==0.27.0+cu126
 
 # --- model architecture ---
