@@ -22,10 +22,12 @@ from app.models.db import (
 from app.routes import patient_portal
 from app.security import hash_patient_access_code, hash_session_token
 from main import app
+from auth_helpers import setup_test_email, verified_signup
 
 
 @pytest.fixture
 def portal(tmp_path, monkeypatch):
+    mailbox = setup_test_email(monkeypatch)
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -36,8 +38,9 @@ def portal(tmp_path, monkeypatch):
     app.dependency_overrides[get_db] = lambda: db
     doctor = TestClient(app)
     patient_client = TestClient(app)
+    patient_client.test_mailbox = mailbox
     credentials = {"email": "doctor@example.com", "password": "StrongPass123!"}
-    doctor.post("/auth/signup", json={"full_name": "Doctor", **credentials})
+    verified_signup(doctor, mailbox, {"full_name": "Doctor", **credentials})
     assert doctor.post("/auth/login", json=credentials).status_code == 200
     response = doctor.post("/patients", json={"name": "Patient One", "patient_code": "P-001"})
     assert response.status_code == 200
@@ -110,7 +113,7 @@ def test_generated_code_is_hashed_one_time_and_creates_patient_scoped_session(po
 def test_only_the_owning_doctor_can_generate_a_patient_code(portal):
     doctor, patient_client, _, patient_id, _ = portal
     credentials = {"email": "other@example.com", "password": "StrongPass123!"}
-    patient_client.post("/auth/signup", json={"full_name": "Other Doctor", **credentials})
+    verified_signup(patient_client, patient_client.test_mailbox, {"full_name": "Other Doctor", **credentials})
     patient_client.post("/auth/login", json=credentials)
 
     assert patient_client.post(f"/patients/{patient_id}/portal-code").status_code == 404

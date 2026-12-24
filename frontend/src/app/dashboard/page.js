@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import Navbar from '../components/Navbar'
 import { Icon } from '../components/Icons'
 import { standaloneHref } from '@/lib/scanNavigation.mjs'
-import { dashboardApi } from '@/lib/api'
+import { dashboardApi, authApi } from '@/lib/api'
 import { CLINIC_NAME } from '@/lib/clinic'
 import {
   clearSession,
@@ -16,6 +16,37 @@ import {
 
 const ASSESSMENTS_PER_PAGE = 5
 const PATIENTS_PER_PAGE = 3
+
+function VerifyEmailBanner({ email }) {
+  const [sent, setSent] = useState(false)
+  const [code, setCode] = useState('')
+  const [done, setDone] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  async function send() {
+    if (busy) return
+    setBusy(true); setMessage('')
+    try { await authApi.verifyEmailCode(); setSent(true) }
+    catch (err) { setMessage(err.message || 'Could not send a code.') }
+    finally { setBusy(false) }
+  }
+  async function verify(event) {
+    event.preventDefault()
+    if (!/^\d{8}$/.test(code)) { setMessage('Enter the 8-digit code.'); return }
+    if (busy) return
+    setBusy(true); setMessage('')
+    try { await authApi.verifyEmail(code); setDone(true) }
+    catch (err) { setMessage(err.message || 'Could not verify email.') }
+    finally { setBusy(false) }
+  }
+  if (done) return <div className="notice notice-success" role="status">Email verified. Password recovery is now available.</div>
+  return <section className="notice notice-warning" aria-label="Verify your email">
+    <strong>Verify your email</strong><p>Verify {email} to enable password recovery.</p>
+    <button type="button" className="btn btn-secondary" disabled={busy} onClick={send}>{sent ? 'Resend code' : 'Send verification code'}</button>
+    {sent && <form onSubmit={verify}><label htmlFor="verify-existing-code">Verification code</label><input id="verify-existing-code" className="input" inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={code} onChange={event => setCode(event.target.value)} /><button className="btn btn-primary" disabled={busy} type="submit">Verify email</button></form>}
+    {message && <p role="alert">{message}</p>}
+  </section>
+}
 
 function PaginationControls({ label, page, pageCount, onPageChange }) {
   return (
@@ -155,6 +186,8 @@ export default function DashboardPage() {
               </button>
             </div>
           </div>
+
+          {session?.emailVerified === false && <VerifyEmailBanner email={session.email} />}
 
           {error && (
             <div className="dashboard-banner notice notice-error" role="alert" style={{ marginBottom: '20px' }}>

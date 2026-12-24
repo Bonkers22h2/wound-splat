@@ -187,7 +187,7 @@ cd ..\frontend
 npm install
 ```
 
-### 8. Environment variables (optional)
+### 8. Environment variables
 The backend resolves all paths automatically relative to the project root. Override only if you keep a directory outside the repo:
 
 | Variable | Default | Description |
@@ -195,6 +195,61 @@ The backend resolves all paths automatically relative to the project root. Overr
 | `GAUSSIAN_SPLATTING_DIR` | `<repo>/gaussian-splatting` | Path to the gaussian-splatting directory |
 | `BACKEND_DATA_DIR` | `<repo>/backend/data` | Where scan output files are stored |
 | `SQLITE_DATABASE_PATH` | `<repo>/backend/woundsplat.db` | SQLite database file path |
+
+#### Signup verification and password recovery
+
+For small-scale testing, Wound-Splat can send authentication messages through a
+dedicated Gmail account using Gmail SMTP. Enable 2-Step Verification on that
+Google account, then create an app password in its Google Account security
+settings. App passwords may not be available for some work, school, or Advanced
+Protection accounts. Configure the backend process with these variables:
+
+| Variable | Purpose |
+|---|---|
+| `GMAIL_ADDRESS` | Gmail account used to send authentication email. |
+| `GMAIL_APP_PASSWORD` | Google app password for that account, not its normal password; store it as a secret. |
+| `AUTH_CODE_SECRET` | A stable, randomly generated secret of at least 32 bytes used to protect verification codes and rate-limit identifiers. Store it separately from the database. |
+
+Use a secret manager or protected environment configuration; do not commit these
+values. Keep the same `AUTH_CODE_SECRET` across backend workers and restarts.
+Rotating it invalidates outstanding codes and existing rate-limit counters.
+Run `python -m alembic upgrade head` before deploying the new backend.
+
+For local testing in PowerShell, set the variables in the same terminal that
+starts the backend (do not share the app password):
+
+```powershell
+$env:GMAIL_ADDRESS = Read-Host "Wound-Splat Gmail address"
+$appPassword = Read-Host "Gmail app password" -AsSecureString
+$env:GMAIL_APP_PASSWORD = [System.Net.NetworkCredential]::new("", $appPassword).Password
+Remove-Variable appPassword
+$env:AUTH_CODE_SECRET = python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+The generated secret above is temporary and changes if the command is run
+again. For deployment, use a stable secret saved in protected configuration.
+
+New clinicians must verify their email before creating an account. Existing
+clinicians can continue signing in and should use the dashboard prompt to verify
+their email before relying on password recovery. A legacy account that has lost
+its password before verification requires an administrator-assisted process;
+the app does not automatically trust its unverified address. A successful
+password reset revokes all active clinician sessions.
+
+Verification and recovery require working Gmail SMTP credentials. Missing
+configuration returns a service-unavailable message. Codes expire after ten
+minutes; sending and verification are rate-limited in the application database.
+The application uses the connecting IP for rate limits: configure your proxy to
+preserve an appropriate trusted client IP, or requests behind a single proxy
+will share the same IP limit. Do not trust unvalidated forwarded headers.
+The backend connects to `smtp.gmail.com:465` over TLS; its host must allow
+outbound connections to that port. App passwords grant access to the Google
+account and are revoked when the Google account password changes. Keep the app
+password in protected configuration and use a dedicated Gmail account. Do not
+include patient data in authentication messages. Google may limit or block
+sending, and SMTP acceptance does not guarantee inbox delivery. Test real
+delivery and provide an administrator-assisted recovery process before relying
+on Gmail for clinical operations.
 
 ---
 

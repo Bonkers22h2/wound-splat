@@ -14,19 +14,23 @@ from app.database import Base, get_db
 from app.models.db import Measurement, Patient, Scan, ScanStatus, TissueResult
 from app.routes import scans, tissue
 from main import app
+from auth_helpers import setup_test_email, verified_signup
 
 
 @pytest.fixture
 def accounts(tmp_path, monkeypatch):
+    mailbox = setup_test_email(monkeypatch)
     engine = create_engine('sqlite://', connect_args={'check_same_thread': False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
     db = sessionmaker(bind=engine)()
     app.dependency_overrides[get_db] = lambda: db
     clients = [TestClient(app), TestClient(app), TestClient(app)]
+    for api in clients:
+        api.test_mailbox = mailbox
     doctors, patients = [], []
     for i, api in enumerate(clients[:2]):
         credentials = {'email': f'doctor{i}@example.com', 'password': 'StrongPass123!'}
-        doctors.append(api.post('/auth/signup', json={'full_name': f'Doctor {i}', **credentials}).json()['id'])
+        doctors.append(verified_signup(api, mailbox, {'full_name': f'Doctor {i}', **credentials}).json()['id'])
         assert api.post('/auth/login', json=credentials).status_code == 200
         response = api.post('/patients', json={'name': f'Patient {i}', 'patient_code': f'P-{i}', 'doctor_id': 'spoofed'})
         assert response.status_code == 200
@@ -68,7 +72,7 @@ def test_patient_lists_and_new_account_are_private(accounts):
         assert [p['id'] for p in api.get('/patients').json()] == [patients[i]]
     new = clients[2]
     credentials = {'email': 'new@example.com', 'password': 'StrongPass123!'}
-    new.post('/auth/signup', json={'full_name': 'New Doctor', **credentials})
+    verified_signup(new, new.test_mailbox, {'full_name': 'New Doctor', **credentials})
     new.post('/auth/login', json=credentials)
     assert new.get('/patients').json() == []
     assert new.get('/scans/admin/queue').json() == []

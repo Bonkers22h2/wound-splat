@@ -154,6 +154,7 @@ function LoginContent() {
           </div>
 
           <div className="auth-footer-links">
+            <p className="helper"><Link href="/forgot-password" className="auth-inline-link">Forgot password?</Link></p>
             <p className="helper">
               Need a clinician account?{' '}
               <Link href="/signup" className="auth-inline-link">Create an account</Link>

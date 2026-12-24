@@ -5,7 +5,8 @@ import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { Icon } from '../components/Icons'
 import { signup } from '@/lib/auth'
-import { getPasswordChecks, validateSignupForm } from '@/lib/authValidation.mjs'
+import { authApi } from '@/lib/api'
+import { getPasswordChecks, validateEmail, validateSignupForm } from '@/lib/authValidation.mjs'
 
 export default function SignupPage() {
   const router = useRouter()
@@ -22,6 +23,8 @@ export default function SignupPage() {
   const [submitted, setSubmitted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState('')
+  const [codeSent, setCodeSent] = useState(false)
+  const [code, setCode] = useState('')
 
   const validation = validateSignupForm({
     fullName,
@@ -39,6 +42,7 @@ export default function SignupPage() {
     setSubmitted(true)
     setFormError('')
     if (!validation.valid || submitting) return
+    if (!/^\d{8}$/.test(code)) { setFormError('Enter the 8-digit verification code.'); return }
 
     setSubmitting(true)
     try {
@@ -46,10 +50,28 @@ export default function SignupPage() {
         fullName,
         email,
         password,
+        code,
       })
       router.push('/dashboard')
     } catch (err) {
       setFormError(err?.message || 'Could not create your account. Please try again.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const sendCode = async (event) => {
+    event.preventDefault()
+    const error = validateEmail(email)
+    if (error) { setFormError(error); return }
+    if (submitting) return
+    setSubmitting(true)
+    setFormError('')
+    try {
+      await authApi.signupCode(email.trim())
+      setCodeSent(true)
+    } catch (err) {
+      setFormError(err?.message || 'Could not send a verification code.')
     } finally {
       setSubmitting(false)
     }
@@ -85,7 +107,21 @@ export default function SignupPage() {
             Register for clinician access to manage patient records, monitor reconstructions, and compare longitudinal visits.
           </p>
 
-          <form noValidate onSubmit={handleSubmit}>
+          {!codeSent ? <form onSubmit={sendCode}>
+            <div className="field" style={{ marginBottom: '14px' }}>
+              <label className="label" htmlFor="signup-start-email">Email address</label>
+              <input id="signup-start-email" type="email" autoComplete="email" className="input" value={email} onChange={event => setEmail(event.target.value)} required />
+            </div>
+            {formError && <div className="notice notice-error" role="alert">{formError}</div>}
+            <button className="btn btn-primary btn-block" disabled={submitting} type="submit">{submitting ? 'Sending…' : 'Send verification code'}</button>
+          </form> : <form noValidate onSubmit={handleSubmit}>
+            <p className="helper" role="status">If this address is eligible, a code has been sent. Check your inbox and spam folder.</p>
+            <div className="field" style={{ marginBottom: '14px' }}>
+              <label className="label" htmlFor="signup-code">Email verification code</label>
+              <input id="signup-code" className="input" inputMode="numeric" autoComplete="one-time-code" value={code} maxLength={8} onChange={event => setCode(event.target.value)} />
+            </div>
+            <button type="button" className="btn btn-secondary" disabled={submitting} onClick={sendCode}>Resend code</button>
+            <button type="button" className="btn btn-secondary" disabled={submitting} onClick={() => { setCodeSent(false); setCode(''); setFormError('') }}>Change email</button>
             <div className="field" style={{ marginBottom: '14px' }}>
               <label className="label" htmlFor="signup-name">Full name</label>
               <input
@@ -119,7 +155,7 @@ export default function SignupPage() {
                 autoComplete="email"
                 className={`input ${fieldError('email') ? 'input-error' : ''}`}
                 value={email}
-                onChange={(e) => { setEmail(e.target.value); setFormError('') }}
+                readOnly
                 onBlur={() => setTouched(prev => ({ ...prev, email: true }))}
                 placeholder="name@clinic.ph"
                 aria-invalid={Boolean(fieldError('email'))}
@@ -232,7 +268,7 @@ export default function SignupPage() {
               <Icon name="shield" size={16} />
               {submitting ? 'Creating account…' : 'Create clinician account'}
             </button>
-          </form>
+          </form>}
 
           <div className="auth-footer-links">
             <p className="helper">

@@ -224,6 +224,29 @@ class AuthSession(Base):
     doctor = relationship("Doctor", back_populates="sessions")
 
 
+class VerifiedDoctorEmail(Base):
+    __tablename__ = "verified_doctor_emails"
+    doctor_id = Column(String, ForeignKey("doctors.id"), primary_key=True)
+    email = Column(String, nullable=False)
+    verified_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class EmailAuthChallenge(Base):
+    __tablename__ = "email_auth_challenges"
+    email = Column(String, primary_key=True)
+    purpose = Column(String, primary_key=True)
+    code_hash = Column(String, nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    consumed_at = Column(DateTime, nullable=True)
+
+
+class EmailAuthRateLimit(Base):
+    __tablename__ = "email_auth_rate_limits"
+    key = Column(String, primary_key=True)
+    count = Column(Integer, nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+
+
 class PatientAccessCode(Base):
     __tablename__ = "patient_access_codes"
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))

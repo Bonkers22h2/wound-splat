@@ -32,6 +32,9 @@ def test_existing_scan_survives_scans_wound_relationship_migration(
     engine = create_engine(database_url)
     with engine.begin() as conn:
         conn.execute(
+            text("INSERT INTO doctors (id, full_name, email, password_hash, is_active) VALUES ('legacy-doctor', 'Existing Doctor', 'legacy@example.com', 'saved-hash', 1)")
+        )
+        conn.execute(
             text(
                 "INSERT INTO patients (id, name, patient_code) "
                 "VALUES ('patient-1', 'Test Patient', 'TEST-001')"
@@ -61,6 +64,9 @@ def test_existing_scan_survives_scans_wound_relationship_migration(
             text("SELECT id, patient_id, wound_id FROM scans")
         ).one()
         assert tuple(row) == ("saved-scan", "patient-1", "wound-1")
+        doctor = conn.execute(text("SELECT email, password_hash, is_active FROM doctors WHERE id = 'legacy-doctor'")).one()
+        assert tuple(doctor) == ("legacy@example.com", "saved-hash", 1)
+        assert conn.execute(text("SELECT count(*) FROM verified_doctor_emails")).scalar_one() == 0
 
     inspector = inspect(engine)
     assert "ix_scans_wound_id" in {

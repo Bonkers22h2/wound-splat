@@ -64,6 +64,35 @@ function loadComponent(filename) {
 const Navbar = loadComponent(resolve(srcRoot, 'app/components/Navbar.js')).default
 const Dashboard = loadComponent(resolve(srcRoot, 'app/dashboard/page.js')).default
 
+test('signup asks for an email before a password and sign-in links to recovery', () => {
+  const Signup = loadComponent(resolve(srcRoot, 'app/signup/page.js')).default
+  const Login = loadComponent(resolve(srcRoot, 'app/login/page.js')).default
+  const signup = renderToStaticMarkup(createElement(Signup))
+  const login = renderToStaticMarkup(createElement(Login))
+  assert.match(signup, /Send verification code/)
+  assert.doesNotMatch(signup, /name="password"/)
+  assert.match(login, /href="\/forgot-password"/)
+})
+
+test('recovery starts with an email address and does not ask for a password yet', () => {
+  const Recovery = loadComponent(resolve(srcRoot, 'app/forgot-password/page.js')).default
+  const markup = renderToStaticMarkup(createElement(Recovery))
+  assert.match(markup, /Send recovery code/)
+  assert.match(markup, /type="email"/)
+  assert.doesNotMatch(markup, /type="password"/)
+})
+
+test('existing users without a verified email can find the verification flow', () => {
+  const before = session
+  session = { ...clinician, emailVerified: false }
+  try {
+    const markup = renderToStaticMarkup(createElement(Dashboard))
+    assert.match(markup, /Verify your email/)
+  } finally {
+    session = before
+  }
+})
+
 test('comparison uses actual calibrated measurements and exposes clear deltas', () => {
   const { ReviewContent } = loadComponent(resolve(srcRoot, 'app/longitudinal/ReviewContent.js'))
   const scans = [
