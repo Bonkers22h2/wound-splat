@@ -5,8 +5,8 @@ from app.routes import auth
 def setup_test_email(monkeypatch):
     mailbox = []
     monkeypatch.setenv("AUTH_CODE_SECRET", "test-only-secret-32-bytes-long!!")
-    monkeypatch.setenv("BREVO_API_KEY", "test-key")
-    monkeypatch.setenv("BREVO_SENDER_EMAIL", "sender@example.com")
+    monkeypatch.setenv("GMAIL_ADDRESS", "sender@gmail.com")
+    monkeypatch.setenv("GMAIL_APP_PASSWORD", "test-app-password")
     monkeypatch.setattr(auth, "send_auth_code", lambda email, code, purpose: mailbox.append((email, code, purpose)))
     return mailbox
 

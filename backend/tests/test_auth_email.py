@@ -1,7 +1,8 @@
-"""Brevo delivery boundary for account security messages."""
-import json
+"""Gmail SMTP delivery boundary for account security messages."""
+import smtplib
+import ssl
 import sys
-import urllib.error
+from email.utils import parseaddr
 from pathlib import Path
 
 import pytest
@@ -12,109 +13,100 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 def test_unconfigured_email_fails_closed(monkeypatch):
     from app.services.auth_email import EmailDeliveryError, send_auth_code
 
-    monkeypatch.delenv("BREVO_API_KEY", raising=False)
-    monkeypatch.delenv("BREVO_SENDER_EMAIL", raising=False)
+    monkeypatch.delenv("GMAIL_ADDRESS", raising=False)
+    monkeypatch.delenv("GMAIL_APP_PASSWORD", raising=False)
     with pytest.raises(EmailDeliveryError):
-        send_auth_code("doctor@example.com", "123456", "signup")
+        send_auth_code("doctor@example.com", "12345678", "signup")
 
 
-def test_brevo_receives_only_the_security_message(monkeypatch):
+@pytest.mark.parametrize("purpose,content", [
+    ("signup", "verify your email address"),
+    ("recovery", "reset your password"),
+    ("password_changed", "password was changed"),
+])
+def test_gmail_sends_correct_message_over_verified_tls(monkeypatch, purpose, content):
     from app.services.auth_email import send_auth_code
 
-    monkeypatch.setenv("BREVO_API_KEY", "test-key")
-    monkeypatch.setenv("BREVO_SENDER_EMAIL", "sender@example.com")
-    sent = []
+    monkeypatch.setenv("GMAIL_ADDRESS", "sender@gmail.com")
+    monkeypatch.setenv("GMAIL_APP_PASSWORD", "test-app-password")
+    calls = []
 
-    class Response:
-        def __enter__(self):
-            return self
+    class FakeSMTP:
+        def __init__(self, host, port, timeout, context):
+            calls.append(("connect", host, port, timeout, context))
 
-        def __exit__(self, *args):
-            pass
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def login(self, username, password): calls.append(("login", username, password))
+        def send_message(self, message):
+            calls.append(("message", message))
+            return {}
 
-        def read(self, size=-1):
-            return b'{"messageId":"<id@example.com>"}'
-
-    def fake_urlopen(request, timeout):
-        sent.append((request, timeout))
-        return Response()
-
-    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
-    send_auth_code("doctor@example.com", "123456", "signup")
-    request, timeout = sent[0]
-    payload = json.loads(request.data)
-    assert request.full_url == "https://api.brevo.com/v3/smtp/email"
-    assert request.get_header("Api-key") == "test-key"
-    assert payload["sender"] == {"email": "sender@example.com", "name": "Wound-Splat"}
-    assert payload["to"] == [{"email": "doctor@example.com"}]
-    assert "123456" in payload["textContent"]
+    monkeypatch.setattr("smtplib.SMTP_SSL", FakeSMTP)
+    send_auth_code("doctor@example.com", "12345678" if purpose != "password_changed" else None, purpose)
+    _, host, port, timeout, context = calls[0]
+    assert (host, port) == ("smtp.gmail.com", 465)
     assert timeout > 0
+    assert context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname
+    assert calls[1] == ("login", "sender@gmail.com", "test-app-password")
+    message = calls[2][1]
+    assert parseaddr(message["From"])[1] == "sender@gmail.com"
+    assert parseaddr(message["To"])[1] == "doctor@example.com"
+    assert content in (str(message["Subject"]) + message.get_content()).lower()
+    if purpose != "password_changed":
+        assert "12345678" in message.get_content()
+    assert "patient" not in message.get_content().lower()
 
 
-def test_provider_failure_does_not_expose_provider_response(monkeypatch):
+@pytest.mark.parametrize("failure", [OSError("private detail"), smtplib.SMTPAuthenticationError(535, b"private detail")])
+def test_smtp_failure_does_not_expose_provider_response(monkeypatch, failure):
     from app.services.auth_email import EmailDeliveryError, send_auth_code
 
-    monkeypatch.setenv("BREVO_API_KEY", "test-key")
-    monkeypatch.setenv("BREVO_SENDER_EMAIL", "sender@example.com")
+    monkeypatch.setenv("GMAIL_ADDRESS", "sender@gmail.com")
+    monkeypatch.setenv("GMAIL_APP_PASSWORD", "test-app-password")
+    def unavailable(*args, **kwargs): raise failure
+    monkeypatch.setattr("smtplib.SMTP_SSL", unavailable)
+    with pytest.raises(EmailDeliveryError, match="Email delivery failed"):
+        send_auth_code("doctor@example.com", "12345678", "recovery")
 
-    def unavailable(request, timeout):
-        raise urllib.error.URLError("sensitive provider detail")
 
-    monkeypatch.setattr("urllib.request.urlopen", unavailable)
-    with pytest.raises(EmailDeliveryError) as error:
-        send_auth_code("doctor@example.com", "123456", "recovery")
-    assert str(error.value) == "Email delivery failed"
+def test_rejected_recipient_is_reported_as_delivery_failure(monkeypatch):
+    from app.services.auth_email import EmailDeliveryError, send_auth_code
+
+    monkeypatch.setenv("GMAIL_ADDRESS", "sender@gmail.com")
+    monkeypatch.setenv("GMAIL_APP_PASSWORD", "test-app-password")
+    class FakeSMTP:
+        def __init__(self, *args, **kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def login(self, *args): pass
+        def send_message(self, message): return {"doctor@example.com": (550, b"rejected")}
+    monkeypatch.setattr("smtplib.SMTP_SSL", FakeSMTP)
+    with pytest.raises(EmailDeliveryError, match="Email delivery failed"):
+        send_auth_code("doctor@example.com", "12345678", "signup")
+
+
+def test_app_password_can_be_pasted_with_google_display_spaces(monkeypatch):
+    from app.services.auth_email import send_auth_code
+
+    monkeypatch.setenv("GMAIL_ADDRESS", "sender@gmail.com")
+    monkeypatch.setenv("GMAIL_APP_PASSWORD", "abcd efgh ijkl mnop")
+    credentials = []
+    class FakeSMTP:
+        def __init__(self, *args, **kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def login(self, username, password): credentials.append((username, password))
+        def send_message(self, message): return {}
+    monkeypatch.setattr("smtplib.SMTP_SSL", FakeSMTP)
+    send_auth_code("doctor@example.com", "12345678", "signup")
+    assert credentials == [("sender@gmail.com", "abcdefghijklmnop")]
 
 
 def test_rejects_unsupported_message_purpose(monkeypatch):
     from app.services.auth_email import send_auth_code
 
-    monkeypatch.setenv("BREVO_API_KEY", "test-key")
-    monkeypatch.setenv("BREVO_SENDER_EMAIL", "sender@example.com")
+    monkeypatch.setenv("GMAIL_ADDRESS", "sender@gmail.com")
+    monkeypatch.setenv("GMAIL_APP_PASSWORD", "test-app-password")
     with pytest.raises(ValueError):
-        send_auth_code("doctor@example.com", "123456", "unknown")
-
-
-def test_email_message_does_not_include_clinical_information(monkeypatch):
-    from app.services.auth_email import send_auth_code
-
-    monkeypatch.setenv("BREVO_API_KEY", "test-key")
-    monkeypatch.setenv("BREVO_SENDER_EMAIL", "sender@example.com")
-    captured = []
-
-    class Response:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            pass
-
-        def read(self, size=-1):
-            return b'{"messageId":"<id@example.com>"}'
-
-    monkeypatch.setattr("urllib.request.urlopen", lambda request, timeout: (captured.append(json.loads(request.data)) or Response()))
-    send_auth_code("doctor@example.com", "123456", "recovery")
-    assert "reset your password" in captured[0]["textContent"]
-    assert "patient" not in captured[0]["textContent"].lower()
-
-
-@pytest.mark.parametrize("response_body", [
-    b'{"code":"failure","message":"private details"}',
-    b'{}',
-    b'not-json',
-    b'{"messageId":""}',
-])
-def test_rejected_or_unexpected_brevo_response_fails_closed(monkeypatch, response_body):
-    from app.services.auth_email import EmailDeliveryError, send_auth_code
-
-    monkeypatch.setenv("BREVO_API_KEY", "test-key")
-    monkeypatch.setenv("BREVO_SENDER_EMAIL", "sender@example.com")
-
-    class Response:
-        def __enter__(self): return self
-        def __exit__(self, *args): pass
-        def read(self, size=-1): return response_body
-
-    monkeypatch.setattr("urllib.request.urlopen", lambda request, timeout: Response())
-    with pytest.raises(EmailDeliveryError, match="Email delivery failed"):
-        send_auth_code("doctor@example.com", "123456", "signup")
+        send_auth_code("doctor@example.com", "12345678", "unknown")

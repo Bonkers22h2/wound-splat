@@ -198,15 +198,16 @@ The backend resolves all paths automatically relative to the project root. Overr
 
 #### Signup verification and password recovery
 
-Before enabling clinician signup, create a Brevo account, activate transactional
-email, and verify a sender address. Brevo can use a verified free email address,
-although it may replace the sender domain with a Brevo domain. Configure the
-backend process with these environment variables:
+For small-scale testing, Wound-Splat can send authentication messages through a
+dedicated Gmail account using Gmail SMTP. Enable 2-Step Verification on that
+Google account, then create an app password in its Google Account security
+settings. App passwords may not be available for some work, school, or Advanced
+Protection accounts. Configure the backend process with these variables:
 
 | Variable | Purpose |
 |---|---|
-| `BREVO_API_KEY` | Brevo API key; store it as a secret. |
-| `BREVO_SENDER_EMAIL` | Sender email address verified in Brevo. |
+| `GMAIL_ADDRESS` | Gmail account used to send authentication email. |
+| `GMAIL_APP_PASSWORD` | Google app password for that account, not its normal password; store it as a secret. |
 | `AUTH_CODE_SECRET` | A stable, randomly generated secret of at least 32 bytes used to protect verification codes and rate-limit identifiers. Store it separately from the database. |
 
 Use a secret manager or protected environment configuration; do not commit these
@@ -215,11 +216,13 @@ Rotating it invalidates outstanding codes and existing rate-limit counters.
 Run `python -m alembic upgrade head` before deploying the new backend.
 
 For local testing in PowerShell, set the variables in the same terminal that
-starts the backend (replace the placeholders locally; do not share the keys):
+starts the backend (do not share the app password):
 
 ```powershell
-$env:BREVO_API_KEY = Read-Host "Brevo API key"
-$env:BREVO_SENDER_EMAIL = Read-Host "Verified sender email"
+$env:GMAIL_ADDRESS = Read-Host "Wound-Splat Gmail address"
+$appPassword = Read-Host "Gmail app password" -AsSecureString
+$env:GMAIL_APP_PASSWORD = [System.Net.NetworkCredential]::new("", $appPassword).Password
+Remove-Variable appPassword
 $env:AUTH_CODE_SECRET = python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
@@ -233,16 +236,20 @@ its password before verification requires an administrator-assisted process;
 the app does not automatically trust its unverified address. A successful
 password reset revokes all active clinician sessions.
 
-Verification and recovery require a working Brevo configuration. Missing
+Verification and recovery require working Gmail SMTP credentials. Missing
 configuration returns a service-unavailable message. Codes expire after ten
 minutes; sending and verification are rate-limited in the application database.
 The application uses the connecting IP for rate limits: configure your proxy to
 preserve an appropriate trusted client IP, or requests behind a single proxy
 will share the same IP limit. Do not trust unvalidated forwarded headers.
-Review Brevo's tracking, email-preview, and data-retention settings; disable
-email previews for authentication messages and avoid including patient data
-in these messages. Test real delivery and
-monitor the free daily sending limit before relying on recovery in production.
+The backend connects to `smtp.gmail.com:465` over TLS; its host must allow
+outbound connections to that port. App passwords grant access to the Google
+account and are revoked when the Google account password changes. Keep the app
+password in protected configuration and use a dedicated Gmail account. Do not
+include patient data in authentication messages. Google may limit or block
+sending, and SMTP acceptance does not guarantee inbox delivery. Test real
+delivery and provide an administrator-assisted recovery process before relying
+on Gmail for clinical operations.
 
 ---
 

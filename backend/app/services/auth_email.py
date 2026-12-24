@@ -1,8 +1,9 @@
-"""Send account verification messages through Brevo's transactional API."""
-import json
+"""Send account verification messages through Gmail SMTP."""
 import os
-import urllib.error
-import urllib.request
+import smtplib
+import ssl
+from email.message import EmailMessage
+from email.utils import formataddr
 
 
 class EmailDeliveryError(Exception):
@@ -11,7 +12,7 @@ class EmailDeliveryError(Exception):
 
 def email_is_configured() -> bool:
     return all(os.getenv(name, "").strip() for name in (
-        "BREVO_API_KEY", "BREVO_SENDER_EMAIL",
+        "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD",
     ))
 
 
@@ -20,31 +21,24 @@ def send_auth_code(recipient: str, code: str | None, purpose: str) -> None:
         raise EmailDeliveryError("Email service is not configured")
     if purpose not in {"signup", "recovery", "password_changed"}:
         raise ValueError("Unsupported email purpose")
-    api_key = os.environ["BREVO_API_KEY"].strip()
-    sender_email = os.environ["BREVO_SENDER_EMAIL"].strip()
+    sender_email = os.environ["GMAIL_ADDRESS"].strip()
+    app_password = "".join(os.environ["GMAIL_APP_PASSWORD"].split())
 
     action = "verify your email address" if purpose == "signup" else "reset your password"
     subject = "Your Wound-Splat password was changed" if purpose == "password_changed" else "Your Wound-Splat verification code"
     message = ("Your Wound-Splat password was changed. If you did not do this, contact your administrator."
                if purpose == "password_changed" else
                f"Your code to {action} is: {code}\n\nThis code expires in 10 minutes. If you did not request this, you can ignore this email.")
-    payload = {
-        "sender": {"name": "Wound-Splat", "email": sender_email},
-        "to": [{"email": recipient}],
-        "subject": subject,
-        "textContent": message,
-    }
-    request = urllib.request.Request(
-        "https://api.brevo.com/v3/smtp/email",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"api-key": api_key, "Content-Type": "application/json", "Accept": "application/json"},
-        method="POST",
-    )
     try:
-        with urllib.request.urlopen(request, timeout=10) as response:
-            result = json.loads(response.read(65536))
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+        email = EmailMessage()
+        email["From"] = formataddr(("Wound-Splat", sender_email))
+        email["To"] = recipient
+        email["Subject"] = subject
+        email.set_content(message)
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=10, context=ssl.create_default_context()) as smtp:
+            smtp.login(sender_email, app_password)
+            refused = smtp.send_message(email)
+        if refused:
+            raise EmailDeliveryError("Email delivery failed")
+    except (smtplib.SMTPException, OSError, ValueError) as exc:
         raise EmailDeliveryError("Email delivery failed") from exc
-    message_id = result.get("messageId") if isinstance(result, dict) else None
-    if not isinstance(message_id, str) or not message_id.strip():
-        raise EmailDeliveryError("Email delivery failed")

@@ -1,7 +1,6 @@
 """Security contracts for signup verification and password recovery."""
 from pathlib import Path
 import sys
-import json
 import re
 from datetime import datetime, timedelta
 
@@ -23,8 +22,8 @@ def flow(monkeypatch):
     from app.routes import auth
 
     monkeypatch.setenv("AUTH_CODE_SECRET", "test-only-secret-32-bytes-long!!")
-    monkeypatch.setenv("BREVO_API_KEY", "test-key")
-    monkeypatch.setenv("BREVO_SENDER_EMAIL", "sender@example.com")
+    monkeypatch.setenv("GMAIL_ADDRESS", "sender@gmail.com")
+    monkeypatch.setenv("GMAIL_APP_PASSWORD", "test-app-password")
     mailbox = []
     monkeypatch.setattr(auth, "send_auth_code", lambda email, code, purpose: mailbox.append((email, code, purpose)), raising=False)
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
@@ -54,33 +53,33 @@ def test_signup_requires_email_code_and_code_is_single_use(flow):
     assert api.post("/auth/login", json={"email": data["email"], "password": data["password"]}).status_code == 200
 
 
-def test_signup_and_recovery_use_brevo_payloads(flow, monkeypatch):
+def test_signup_and_recovery_send_gmail_messages(flow, monkeypatch):
     from app.routes import auth
     from app.services.auth_email import send_auth_code
 
     api, _, _ = flow
     sent = []
 
-    class Response:
+    class FakeSMTP:
+        def __init__(self, *args, **kwargs): pass
         def __enter__(self): return self
         def __exit__(self, *args): pass
-        def read(self, size=-1): return b'{"messageId":"<test@example.com>"}'
-
-    def fake_urlopen(request, timeout):
-        sent.append(json.loads(request.data))
-        return Response()
+        def login(self, *args): pass
+        def send_message(self, message):
+            sent.append(message)
+            return {}
 
     monkeypatch.setattr(auth, "send_auth_code", send_auth_code)
-    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    monkeypatch.setattr("smtplib.SMTP_SSL", FakeSMTP)
     email = "doctor@example.com"
     assert api.post("/auth/signup/code", json={"email": email}).status_code == 202
-    signup_code = re.search(r"\b\d{8}\b", sent[-1]["textContent"]).group()
+    signup_code = re.search(r"\b\d{8}\b", sent[-1].get_content()).group()
     assert api.post("/auth/signup", json={"email": email, "full_name": "Doctor", "password": "StrongPass123!", "code": signup_code}).status_code == 201
     assert api.post("/auth/recovery/code", json={"email": email}).status_code == 202
-    recovery_code = re.search(r"\b\d{8}\b", sent[-1]["textContent"]).group()
+    recovery_code = re.search(r"\b\d{8}\b", sent[-1].get_content()).group()
     assert api.post("/auth/recovery", json={"email": email, "code": recovery_code, "password": "NewPassword123!"}).status_code == 204
-    assert "password was changed" in sent[-1]["subject"]
-    assert all(message["to"] == [{"email": email}] for message in sent)
+    assert "password was changed" in sent[-1]["Subject"]
+    assert all(message["To"] == email for message in sent)
 
 
 def test_recovery_changes_password_and_revokes_existing_sessions(flow):
@@ -161,8 +160,8 @@ def test_request_fails_closed_when_secret_is_missing(flow, monkeypatch):
     assert mailbox == []
 
 
-@pytest.mark.parametrize("missing", ["BREVO_API_KEY", "BREVO_SENDER_EMAIL"])
-def test_request_fails_closed_when_brevo_configuration_is_missing(flow, monkeypatch, missing):
+@pytest.mark.parametrize("missing", ["GMAIL_ADDRESS", "GMAIL_APP_PASSWORD"])
+def test_request_fails_closed_when_gmail_configuration_is_missing(flow, monkeypatch, missing):
     api, _, mailbox = flow
     monkeypatch.delenv(missing)
     assert api.post("/auth/signup/code", json={"email": "doctor@example.com"}).status_code == 503
@@ -170,9 +169,9 @@ def test_request_fails_closed_when_brevo_configuration_is_missing(flow, monkeypa
     assert mailbox == []
 
 
-def test_whitespace_brevo_credentials_do_not_enable_delivery(flow, monkeypatch):
+def test_whitespace_gmail_credentials_do_not_enable_delivery(flow, monkeypatch):
     api, _, mailbox = flow
-    monkeypatch.setenv("BREVO_API_KEY", "   ")
+    monkeypatch.setenv("GMAIL_APP_PASSWORD", "   ")
     assert api.post("/auth/signup/code", json={"email": "doctor@example.com"}).status_code == 503
     assert mailbox == []
 
