@@ -384,6 +384,15 @@ wound-splat/
 
 ### Regression tests
 
+GitHub Actions runs backend CPU tests and frontend tests, lint, and a production
+build on pushes and pull requests. The workflow can also be started manually
+from the repository's Actions tab. It uses `backend/requirements-ci.txt`; keep
+shared dependency versions aligned with `backend/requirements.txt`. No email
+credentials are needed: the email tests use simulated delivery.
+
+These checks do not run the GPU reconstruction pipeline, the tissue model, or
+live email delivery. Test those separately in the intended runtime environment.
+
 Run from the repository root with the existing environments (`pytest` must
 also be installed in the backend environment):
 
