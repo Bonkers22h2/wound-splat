@@ -48,7 +48,7 @@ class PipelineError(Exception):
 
 
 # queue of scan ids, processed one at a time so only one scan uses the gpu
-_scan_queue: "queue.Queue[str]" = queue.Queue()
+_scan_queue: "queue.Queue[str]" = queue.Queue(maxsize=8)
 _worker_lock = threading.Lock()
 _worker_thread: threading.Thread | None = None
 
@@ -56,7 +56,7 @@ _worker_thread: threading.Thread | None = None
 def run_pipeline(scan_id: str) -> None:
     # add a scan to the queue for the worker to process
     _ensure_worker_started()
-    _scan_queue.put(scan_id)
+    _scan_queue.put_nowait(scan_id)
 
 
 def _ensure_worker_started() -> None:
@@ -210,11 +210,14 @@ def _pipeline_task(scan_id: str) -> None:
 
 def _extract_frames(video_path: str, input_dir: str) -> None:
     # step 1: pull image frames out of the video with ffmpeg
-    result = subprocess.run([
-        "ffmpeg", "-i", video_path,
-        "-vf", f"fps={FRAME_EXTRACTION_FPS}",
-        f"{input_dir}/%04d.jpg",
-    ], capture_output=True, text=True)
+    try:
+        result = subprocess.run([
+            "ffmpeg", "-protocol_whitelist", "file,pipe", "-i", video_path,
+            "-vf", f"fps={FRAME_EXTRACTION_FPS}",
+            f"{input_dir}/%04d.jpg",
+        ], capture_output=True, text=True, timeout=600)
+    except subprocess.TimeoutExpired as exc:
+        raise PipelineError("Video frame extraction timed out") from exc
     if result.returncode != 0:
         raise PipelineError(f"ffmpeg failed: {result.stderr}")
 

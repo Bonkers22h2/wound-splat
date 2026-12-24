@@ -7,6 +7,8 @@ SHA-256 token hashes behind HttpOnly cookies, and clinical routes locked with
 from datetime import datetime, timedelta
 from pathlib import Path
 import sys
+import os
+import subprocess
 
 import pytest
 from fastapi.testclient import TestClient
@@ -22,6 +24,13 @@ from app.models.db import AuthSession, Doctor  # noqa: E402
 from app.security import hash_session_token, verify_password  # noqa: E402
 from main import app  # noqa: E402
 from auth_helpers import setup_test_email, verified_signup
+
+
+def test_production_rejects_insecure_session_cookie_configuration():
+    env = {**os.environ, 'APP_ENV': 'production', 'COOKIE_SECURE': 'false'}
+    result = subprocess.run([sys.executable, '-c', 'import app.config'], env=env, capture_output=True, text=True)
+    assert result.returncode != 0
+    assert 'COOKIE_SECURE=true' in result.stderr
 
 
 @pytest.fixture
@@ -122,6 +131,29 @@ def test_login_rejects_a_wrong_password_unknown_email_or_inactive_account(client
     doctor.is_active = False
     session.commit()
     assert api.post("/auth/login", json={"email": "doc@example.com", "password": "StrongPass123!"}).status_code == 401
+
+
+def test_login_throttles_repeated_attempts_for_existing_and_unknown_accounts(client):
+    api, _ = client
+    _signup(api, email="doc@example.com")
+    for email in ("doc@example.com", "unknown@example.com"):
+        for _ in range(10):
+            assert api.post("/auth/login", json={"email": email, "password": "incorrect"}).status_code == 401
+        assert api.post("/auth/login", json={"email": email, "password": "incorrect"}).status_code == 429
+
+
+def test_login_fails_closed_when_rate_limit_secret_is_missing(client, monkeypatch):
+    api, _ = client
+    _signup(api, email="doc@example.com")
+    monkeypatch.delenv("AUTH_CODE_SECRET")
+    assert api.post("/auth/login", json={"email": "doc@example.com", "password": "StrongPass123!"}).status_code == 503
+
+
+def test_login_does_not_require_working_email_credentials(client, monkeypatch):
+    api, _ = client
+    _signup(api, email="doc@example.com")
+    monkeypatch.delenv("GMAIL_APP_PASSWORD")
+    assert api.post("/auth/login", json={"email": "doc@example.com", "password": "StrongPass123!"}).status_code == 200
 
 
 def test_me_requires_a_session_and_returns_the_logged_in_doctor(client):

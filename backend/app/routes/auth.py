@@ -79,11 +79,18 @@ class VerifyCodeRequest(BaseModel):
     code: str = Field(pattern=r"^[0-9]{8}$")
 
 
-def _secret():
+def _rate_secret():
     secret = os.getenv("AUTH_CODE_SECRET", "")
-    if len(secret.encode()) < 32 or not email_is_configured():
-        raise HTTPException(status_code=503, detail="Email verification is temporarily unavailable.")
+    if len(secret.encode()) < 32:
+        raise HTTPException(status_code=503, detail="Authentication is temporarily unavailable.")
     return secret.encode()
+
+
+def _secret():
+    secret = _rate_secret()
+    if not email_is_configured():
+        raise HTTPException(status_code=503, detail="Email verification is temporarily unavailable.")
+    return secret
 
 
 def _digest(secret, text):
@@ -110,12 +117,17 @@ def _limit(db, secret, category, identifier, maximum, minutes):
     db.commit()
 
 
+def _prune_rate_limits(db):
+    db.query(EmailAuthRateLimit).filter(EmailAuthRateLimit.expires_at < datetime.utcnow()).delete(synchronize_session=False)
+    db.commit()
+
+
 def _limits(db, request, email, action):
     secret = _secret()
     address = request.client.host if request.client else "unknown"
     _limit(db, secret, f"{action}:ip", address, 30 if action == "send" else 100, 15)
     _limit(db, secret, f"{action}:email", email, 3 if action == "send" else 10, 15)
-    db.query(EmailAuthRateLimit).filter(EmailAuthRateLimit.expires_at < datetime.utcnow()).delete(synchronize_session=False)
+    _prune_rate_limits(db)
     db.query(EmailAuthChallenge).filter(EmailAuthChallenge.expires_at < datetime.utcnow() - timedelta(days=1)).delete(synchronize_session=False)
     db.commit()
     return secret
@@ -234,10 +246,16 @@ def signup(signup_data: SignupRequest, request: Request, db: Session = Depends(g
 @router.post("/login", response_model=DoctorResponse)
 def login(
     login_data: LoginRequest,
+    request: Request,
     response: Response,
     db: Session = Depends(get_db),
 ):
     email = str(login_data.email)
+    secret = _rate_secret()
+    address = request.client.host if request.client else "unknown"
+    _limit(db, secret, "login:ip", address, 100, 15)
+    _limit(db, secret, "login:email", email, 10, 15)
+    _prune_rate_limits(db)
 
     doctor = (
         db.query(Doctor)

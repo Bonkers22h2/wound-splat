@@ -1,8 +1,10 @@
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.paths import OUTPUT_DIR, UPLOAD_DIR
+from app.upload_limits import UploadBodyLimitMiddleware
 
 app = FastAPI(title="Wound-Splat API", version="1.0.0")
+app.add_middleware(UploadBodyLimitMiddleware)
 
 
 @app.middleware("http")

@@ -1,11 +1,12 @@
 import os
-import shutil
+import queue
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from fastapi import APIRouter, Cookie, Depends, File, Form, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, Cookie, Depends, File, Form, HTTPException, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
@@ -30,15 +31,15 @@ from app.routes.scans import (
     _scan_detail,
     _scan_summary,
 )
+from app.routes.auth import _limit, _prune_rate_limits, _rate_secret
 from app.security import generate_session_token, hash_patient_access_code, hash_session_token
 from app.services.mesh_builder import InsufficientPointsError, build_wound_mesh
 from app.services.point_cloud_builder import build_full_point_cloud
 from app.services.scale_calibration import REFERENCE_CHOICES
+from app.services.video_upload import validate_video_header, save_validated_video
 from app.tasks.pipeline_direct import run_pipeline
 
 router = APIRouter()
-MAX_VIDEO_BYTES = 100 * 1024 * 1024
-ALLOWED_VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v"}
 
 
 class RedeemRequest(BaseModel):
@@ -117,9 +118,13 @@ def _set_patient_cookie(response: Response, raw_token: str) -> None:
 @router.post("/redeem")
 def redeem_code(
     payload: RedeemRequest,
+    request: Request,
     response: Response,
     db: Session = Depends(get_db),
 ):
+    address = request.client.host if request.client else "unknown"
+    _limit(db, _rate_secret(), "patient-redeem:ip", address, 30, 15)
+    _prune_rate_limits(db)
     now = datetime.utcnow()
     access_code = (
         db.query(PatientAccessCode)
@@ -217,22 +222,13 @@ async def upload_patient_scan(
         raise HTTPException(status_code=422, detail="Unknown reference object.")
 
     original_filename = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
-    extension = Path(original_filename).suffix.lower()
-    if extension not in ALLOWED_VIDEO_EXTENSIONS:
-        raise HTTPException(status_code=422, detail="Choose an MP4 or MOV video.")
-
-    file.file.seek(0, os.SEEK_END)
-    file_size = file.file.tell()
-    file.file.seek(0)
-    if file_size <= 0 or file_size > MAX_VIDEO_BYTES:
-        raise HTTPException(status_code=413, detail="Video must be smaller than 100 MB.")
+    extension = validate_video_header(file)
 
     scan_id = str(uuid.uuid4())
     filename = f"{scan_id}{extension}"
     video_filename = _patient_video_filename(patient, original_filename, db)
     file_path = os.path.join(UPLOAD_DIR, filename)
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+    await run_in_threadpool(save_validated_video, file, file_path)
 
     scan = Scan(
         id=scan_id,
@@ -242,9 +238,20 @@ async def upload_patient_scan(
         status=ScanStatus.QUEUED,
         reference_object=reference_object or None,
     )
-    db.add(scan)
-    db.commit()
-    run_pipeline(scan_id)
+    try:
+        db.add(scan)
+        db.commit()
+    except Exception:
+        db.rollback()
+        os.unlink(file_path)
+        raise
+    try:
+        run_pipeline(scan_id)
+    except queue.Full:
+        db.delete(scan)
+        db.commit()
+        os.unlink(file_path)
+        raise HTTPException(status_code=503, detail="The scan queue is full. Please try again later.")
     return {
         "scan_id": scan_id,
         "status": "queued",

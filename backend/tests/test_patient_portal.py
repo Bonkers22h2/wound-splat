@@ -48,6 +48,7 @@ def portal(tmp_path, monkeypatch):
     monkeypatch.setattr(patient_portal, "UPLOAD_DIR", tmp_path / "uploads")
     (tmp_path / "uploads").mkdir()
     monkeypatch.setattr(patient_portal, "run_pipeline", lambda _: None)
+    monkeypatch.setattr('app.services.video_upload.probe_video', lambda _: None)
     try:
         yield doctor, patient_client, db, patient_id, tmp_path
     finally:
@@ -141,6 +142,13 @@ def test_expired_access_code_cannot_be_redeemed(portal):
     assert patient_client.post("/patient-portal/redeem", json={"code": code}).status_code == 401
 
 
+def test_patient_code_redemption_is_rate_limited(portal):
+    _, patient_client, _, _, _ = portal
+    for _ in range(30):
+        assert patient_client.post('/patient-portal/redeem', json={'code': '2222-2222-2222-2222'}).status_code == 401
+    assert patient_client.post('/patient-portal/redeem', json={'code': '2222-2222-2222-2222'}).status_code == 429
+
+
 def test_patient_can_upload_and_only_access_their_own_scan_files(portal):
     doctor, patient_client, db, patient_id, tmp_path = portal
     code = _generate_code(doctor, patient_id)
@@ -148,7 +156,7 @@ def test_patient_can_upload_and_only_access_their_own_scan_files(portal):
 
     upload = patient_client.post(
         "/patient-portal/scans/upload",
-        files={"file": ("recording.mp4", b"sample video", "video/mp4")},
+        files={"file": ("recording.mp4", b"\x00\x00\x00\x18ftypisomsample video", "video/mp4")},
         data={"reference_object": "coin:us_quarter"},
     )
     assert upload.status_code == 200
@@ -159,14 +167,14 @@ def test_patient_can_upload_and_only_access_their_own_scan_files(portal):
     date_uploaded = datetime.now(timezone.utc).date().isoformat()
     assert scan.video_filename == f"Patient_One_{date_uploaded}.mp4"
     assert Path(scan.video_path).name == f"{scan_id}.mp4"
-    assert Path(scan.video_path).read_bytes() == b"sample video"
+    assert Path(scan.video_path).read_bytes() == b"\x00\x00\x00\x18ftypisomsample video"
     assert patient_client.get("/patient-portal/scans").json()[0]["id"] == scan_id
     assert patient_client.get(f"/patient-portal/scans/{scan_id}").status_code == 200
     assert patient_client.get("/patient-portal/scans/other-patient-scan").status_code == 404
 
     second_upload = patient_client.post(
         "/patient-portal/scans/upload",
-        files={"file": ("another-random-name.mp4", b"second video", "video/mp4")},
+        files={"file": ("another-random-name.mp4", b"\x00\x00\x00\x18ftypisomsecond video", "video/mp4")},
     )
     assert second_upload.status_code == 200
     second_scan = db.query(Scan).filter(Scan.id == second_upload.json()["scan_id"]).one()
