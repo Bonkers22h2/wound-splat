@@ -72,3 +72,16 @@ jobs:
         run: npm run lint
       - name: Build frontend
         run: npm run build
+
+  docker:
+    name: Docker configuration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: Validate Compose configuration
+        run: docker compose config --quiet
+        env:
+          AUTH_CODE_SECRET: ci-test-secret-not-for-production-123456
+      - name: Build frontend container
+        run: docker build -f deploy/docker/frontend.Dockerfile -t wound-splat-frontend-ci .
