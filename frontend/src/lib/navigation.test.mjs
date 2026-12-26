@@ -173,12 +173,11 @@ test('longitudinal opens the scan-comparison screen while keeping wound manageme
   assert.doesNotMatch(markup, /<h1[^>]*>Scan comparison<\/h1>/)
 })
 
-test('longitudinal patient selector is searchable with autocomplete suggestions', () => {
+test('longitudinal patient selector uses a labeled native dropdown', () => {
   const Page = loadComponent(resolve(srcRoot, 'app/longitudinal/page.tsx')).default
   const markup = renderToStaticMarkup(createElement(Page))
-  assert.match(markup, /aria-label="Patient"[^>]*list="patient-search-options"/)
-  assert.match(markup, /<datalist id="patient-search-options">/)
-  assert.doesNotMatch(markup, /<select[^>]*aria-label="Patient"/)
+  assert.match(markup, /<label[^>]*><span>Patient<\/span><select[^>]*>/)
+  assert.doesNotMatch(markup, /<datalist/)
 })
 
 test('saved demo measurements cannot populate the real comparison table or graph', () => {

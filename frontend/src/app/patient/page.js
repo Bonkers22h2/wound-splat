@@ -1,4 +1,5 @@
 'use client'
+import ScanStatus from '../components/ScanStatus'
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -489,16 +490,18 @@ function ScanTable({ scans, returnTo, label }) {
 
   return (
     <>
+      <p className="result-guide scan-history-guide">Completed scans include a 3D view and a downloadable report.</p>
       <div className="table-wrap desktop-table-only">
         <table className="table">
+          <caption>{label}</caption>
           <thead>
-            <tr><th>Video</th><th>Status</th><th>Date</th><th>Action</th></tr>
+            <tr><th scope="col">Video</th><th scope="col">Status</th><th scope="col">Date</th><th scope="col">Action</th></tr>
           </thead>
           <tbody>
             {pageScans.map(scan => (
               <tr key={scan.id}>
                 <td><strong>{scan.video_filename}</strong></td>
-                <td><span className={`status status-${scan.status}`}>{scan.status}</span><ScanFailure scan={scan} /></td>
+                <td><ScanStatus status={scan.status} /><ScanFailure scan={scan} /></td>
                 <td className="muted">{new Date(scan.created_at).toLocaleString()}</td>
                 <td>
                   {scan.status === 'rendered' ? (
@@ -518,7 +521,7 @@ function ScanTable({ scans, returnTo, label }) {
           <article key={scan.id} className="mobile-record-card">
             <div className="mobile-record-head">
               <strong className="mobile-record-title">{scan.video_filename}</strong>
-              <span className={`status status-${scan.status}`}>{scan.status}</span>
+              <ScanStatus status={scan.status} />
             </div>
             <div className="mobile-record-meta">{new Date(scan.created_at).toLocaleString()}</div>
             <ScanFailure scan={scan} />

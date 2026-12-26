@@ -1,4 +1,5 @@
 'use client'
+import ScanStatus from '../components/ScanStatus'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -426,6 +427,15 @@ export default function AdminPage() {
                   </button>
                 </div>
               </div>
+              <details className="scan-status-guide">
+                <summary>What do the scan statuses mean?</summary>
+                <dl>
+                  <div><dt><ScanStatus status="queued" /></dt><dd>Waiting for its turn.</dd></div>
+                  <div><dt><ScanStatus status="processing" /></dt><dd>Building the 3D scan.</dd></div>
+                  <div><dt><ScanStatus status="rendered" /></dt><dd>Ready to open in the viewer.</dd></div>
+                  <div><dt><ScanStatus status="failed" /></dt><dd>Processing stopped. Check the reason shown on the scan.</dd></div>
+                </dl>
+              </details>
               {visibleQueue.length === 0 ? (
                 <div className="empty">
                   <div className="empty-icon"><Icon name="check" size={20} /></div>
@@ -442,8 +452,9 @@ export default function AdminPage() {
                 <>
                   <div className="table-wrap desktop-table-only">
                     <table className="table">
+                      <caption>Processing queue. Track submitted videos from waiting in the queue to 3D review.</caption>
                       <thead>
-                        <tr><th>Patient</th><th>Video</th><th>Status</th><th>Progress</th><th>Submitted</th><th></th></tr>
+                        <tr><th scope="col">Patient</th><th scope="col">Video</th><th scope="col">Status</th><th scope="col">Progress</th><th scope="col">Submitted</th><th scope="col">Actions</th></tr>
                       </thead>
                       <tbody>
                         {pagedQueue.map(scan => {
@@ -461,7 +472,7 @@ export default function AdminPage() {
                                 )}
                               </td>
                               <td>{scan.video_filename}</td>
-                              <td><span className={`status status-${scan.status}`}>{scan.status}</span><ScanFailure scan={scan} /></td>
+                              <td><ScanStatus status={scan.status} /><ScanFailure scan={scan} /></td>
                               <td style={{ minWidth: '180px' }}>
                                 {scan.status === 'processing' ? (
                                   <>
@@ -508,7 +519,7 @@ export default function AdminPage() {
                                 )}
                               </div>
                             </div>
-                            <span className={`status status-${scan.status}`}>{scan.status}</span>
+                            <ScanStatus status={scan.status} />
                           </div>
                           <div className="mobile-record-meta">
                             {scan.created_at ? new Date(scan.created_at).toLocaleString() : '—'}
@@ -579,8 +590,9 @@ export default function AdminPage() {
                 <>
                   <div className="table-wrap desktop-table-only">
                     <table className="table">
+                      <caption>Patient records. Find patient records and manage portal access. The patient code identifies the record.</caption>
                       <thead>
-                        <tr><th>Patient</th><th>Code</th><th>Registered</th><th>Portal access code</th><th>Status</th><th></th></tr>
+                        <tr><th scope="col">Patient</th><th scope="col">Code</th><th scope="col">Registered</th><th scope="col">Portal access code</th><th scope="col">Status</th><th scope="col">Actions</th></tr>
                       </thead>
                       <tbody>
                         {pagedPatients.map(p => (

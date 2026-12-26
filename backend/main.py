@@ -1,5 +1,9 @@
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from app.local_env import load_local_env
+
+load_local_env()
+
 from app.paths import OUTPUT_DIR, UPLOAD_DIR
 from app.upload_limits import UploadBodyLimitMiddleware
 

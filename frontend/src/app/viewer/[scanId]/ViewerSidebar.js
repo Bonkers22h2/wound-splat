@@ -17,27 +17,18 @@ function MeasurementsList({ measurements }) {
   ]
   return (
     <div style={{ marginBottom: '20px' }}>
-      <p className="eyebrow" style={{ marginBottom: '10px' }}>
-        Measurements
-      </p>
-      {rows.map(row => (
-        <div
-          key={row.label}
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            padding: '8px 0',
-            borderBottom: `1px solid ${COLORS.border}`,
-            fontSize: '13px',
-          }}
-        >
-          <span style={{ color: COLORS.text }}>{row.label}</span>
-          <span className="tabular" style={{ fontWeight: 700, color: COLORS.heading }}>{row.value}</span>
-        </div>
-      ))}
+      <h3 className="viewer-section-title">Wound measurements</h3>
+      <dl className="viewer-measurements">
+        {rows.map(row => (
+          <div key={row.label}>
+            <dt>{row.label}</dt>
+            <dd className="tabular">{row.value}</dd>
+          </div>
+        ))}
+      </dl>
       <div
         className={`notice ${calibrated ? 'notice-success' : 'notice-warning'}`}
-        style={{ marginTop: '10px', padding: '9px 11px', fontSize: '12px' }}
+        style={{ marginTop: '10px', padding: '9px 11px', fontSize: '0.875rem' }}
       >
         {calibrated
           ? 'Scale calibrated from the size reference in the video.'
@@ -59,9 +50,7 @@ function ReconstructionQuality({ measurements }) {
     measurements.frames_registered != null && measurements.frames_extracted != null
   return (
     <div style={{ marginBottom: '20px' }}>
-      <p className="eyebrow" style={{ marginBottom: '10px' }}>
-        Reconstruction Quality
-      </p>
+      <h3 className="viewer-section-title">Frames used in the 3D scan</h3>
       <div
         style={{
           background: COLORS.primaryPale,
@@ -77,7 +66,7 @@ function ReconstructionQuality({ measurements }) {
         <p className="helper" style={{ marginTop: '4px' }}>
           {hasFrameCounts
             ? `${measurements.frames_registered} of ${measurements.frames_extracted} frames used`
-            : 'Frame registration rate'}
+            : 'Share of video frames used to build the 3D scan'}
         </p>
       </div>
     </div>
@@ -122,6 +111,7 @@ export default function ViewerSidebar({
         </>
       )}
 
+      <h3 className="viewer-section-title">3D display options</h3>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <button
           type="button"
@@ -150,9 +140,13 @@ export default function ViewerSidebar({
           {fullLoading ? 'Loading full scene…' : (fullScene ? 'Show Wound Only' : 'Show Full Scene')}
         </button>
 
+      </div>
+
+      <h3 className="viewer-section-title" style={{ marginTop: 20 }}>Analysis and report</h3>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         {!patientPortal && (
           <Link href={standaloneHref('tissue', scanId, viewerHref)} className="btn btn-secondary btn-block">
-            Analyse Tissue Types
+            Analyse tissue
           </Link>
         )}
 

@@ -1,13 +1,5 @@
 'use client'
-import { COLORS } from '@/lib/theme'
-
-// Clinical tissue legend for the wound review UI.
-const TISSUES = [
-  { key: 'granulation', label: 'Granulation', colour: COLORS.granulation, note: 'Healthy healing tissue' },
-  { key: 'fibrin', label: 'Fibrin', colour: COLORS.fibrin, note: 'Yellow slough' },
-  { key: 'callus', label: 'Callus', colour: COLORS.callus, note: 'Thickened skin at the edge' },
-  { key: 'necrosis_eschar', label: 'Necrosis/eschar', colour: COLORS.necrosis_eschar, note: 'Model estimate' },
-]
+import { COLORS, TISSUE_LABELS } from '@/lib/theme'
 
 export default function TissueBreakdown({ result }) {
   if (!result) return null
@@ -29,7 +21,9 @@ export default function TissueBreakdown({ result }) {
 
   return (
     <div>
-      {TISSUES.map(({ key, label, colour, note }) => {
+      <h3 style={{ fontSize: '1rem', marginBottom: 6 }}>Tissue breakdown</h3>
+      <p className="result-guide">Colors match the overlay. Each percentage is a share of the area the model identified as wound tissue.</p>
+      {TISSUE_LABELS.map(({ key, label, color }) => {
         const value = result.percentages?.[key]
         if (value == null) return null
         return (
@@ -40,8 +34,10 @@ export default function TissueBreakdown({ result }) {
               alignItems: 'baseline',
               marginBottom: '5px',
             }}>
-              <span style={{ fontSize: '13px', fontWeight: 700, color: COLORS.heading }}>{label}</span>
-              <span className="tabular" style={{ fontSize: '14px', fontWeight: 750, color: COLORS.heading }}>
+              <span className="tissue-result-label" style={{ fontSize: '0.9375rem', fontWeight: 700 }}>
+                <i className="tissue-swatch" style={{ background: color }} aria-hidden="true" />{label}
+              </span>
+              <span className="tabular" style={{ fontSize: '0.9375rem', fontWeight: 750, color: COLORS.heading }}>
                 {value.toFixed(1)}%
               </span>
             </div>
@@ -54,25 +50,23 @@ export default function TissueBreakdown({ result }) {
               <div style={{
                 width: `${value}%`,
                 height: '100%',
-                background: colour,
+                background: color,
                 borderRadius: '999px',
               }} />
             </div>
-            <span style={{ fontSize: '12px', color: COLORS.textMuted }}>{note}</span>
           </div>
         )
       })}
 
       <p style={{
         marginTop: '14px',
-        fontSize: '12px',
+        fontSize: '0.875rem',
         lineHeight: 1.55,
         color: COLORS.textMuted,
         borderTop: `1px solid ${COLORS.border}`,
         paddingTop: '12px',
       }}>
-        Percentages describe the tissue the model identified in the selection and total 100%.
-        Changing the selected area can change these results.
+        Changing the selected area can change these estimates.
         {woundShare != null && (
           <> The model called <strong>{(woundShare * 100).toFixed(0)}%</strong> of
           the box wound tissue; that figure depends on the box, so draw it

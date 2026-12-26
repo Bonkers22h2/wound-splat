@@ -2,6 +2,7 @@
 import { useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { scanUrls } from '@/lib/api'
+import { TISSUE_LABELS } from '@/lib/theme'
 import { assessmentDate, comparisonCsv, formatMeasurement, measurementDelta, measurementRows, measurementValue, selectPair } from '@/lib/longitudinal.mjs'
 import ReviewViewport from './ReviewViewport'
 import TissueSelection from '../tissue/[scanId]/TissueSelection'
@@ -36,8 +37,6 @@ const elapsedBetween = (first, second) => {
     ? `${days} day${days === 1 ? '' : 's'} ${hours} hr${hours === 1 ? '' : 's'} apart`
     : `${days} day${days === 1 ? '' : 's'} apart`
 }
-const tissues = [['granulation', 'Granulation', '#10B981'], ['fibrin', 'Fibrin', '#F59E0B'], ['callus', 'Callus', '#3B82F6'], ['necrosis_eschar', 'Necrosis/eschar', '#9F2D89']]
-
 function ScanAutocomplete({ id, fieldLabel, ariaLabel, value, options, disabled, onSelect }) {
   const [query, setQuery] = useState(value)
 
@@ -220,12 +219,14 @@ export function ReviewContent({ patient, scans, preferredScanId = '', baselineId
 
     <div className="analysis-grid">
       <section className="analysis-card"><div className="analysis-header"><div><span className="section-kicker">Geometric comparison</span><h2>Measurement differences</h2></div></div>
-        <div className="measurement-table"><div className="measurement-row measurement-head"><span>Metric</span><span>Scan A</span><span>Scan B</span><span>Apparent change</span></div>
+        <p id="measurement-guide" className="result-guide comparison-guide">Changes are calculated from Scan A to Scan B. Unavailable means one or both scans lack a calibrated measurement.</p>
+        <div className="measurement-table" role="table" aria-label="Measurement differences" aria-describedby="measurement-guide">
+          <div className="measurement-row measurement-head" role="row"><span role="columnheader">Metric</span><span role="columnheader">Scan A</span><span role="columnheader">Scan B</span><span role="columnheader">Apparent change</span></div>
           {measurementRows.map(({ key, label: title, unit }) => {
             const delta = measurementDelta(a, b, key)
-            return <div className="measurement-row" key={key}><strong>{title}</strong>
-              <span>{formatMeasurement(measurementValue(a, key), unit)}</span><span>{formatMeasurement(measurementValue(b, key), unit)}</span>
-              <div className="delta-values">{delta ? <><span className={`delta delta-${delta.absolute > 0 ? 'increase' : delta.absolute < 0 ? 'decrease' : 'unchanged'}`}>{delta.absolute > 0 ? 'Increase: +' : delta.absolute < 0 ? 'Decrease: ' : 'No change: '}{formatMeasurement(delta.absolute, unit)}</span><span className="delta-percent">{delta.percent === null ? 'N/A %' : `${delta.percent > 0 ? '+' : ''}${delta.percent.toFixed(1)}%`}</span></> : 'Unavailable'}</div>
+            return <div className="measurement-row" key={key} role="row"><strong role="rowheader">{title}</strong>
+              <span role="cell">{formatMeasurement(measurementValue(a, key), unit)}</span><span role="cell">{formatMeasurement(measurementValue(b, key), unit)}</span>
+              <div className="delta-values" role="cell">{delta ? <><span className={`delta delta-${delta.absolute > 0 ? 'increase' : delta.absolute < 0 ? 'decrease' : 'unchanged'}`}>{delta.absolute > 0 ? 'Increase: +' : delta.absolute < 0 ? 'Decrease: ' : 'No change: '}{formatMeasurement(delta.absolute, unit)}</span><span className="delta-percent">{delta.percent === null ? 'Percent unavailable' : `${delta.percent > 0 ? '+' : ''}${delta.percent.toFixed(1)}%`}</span></> : 'Unavailable'}</div>
             </div>
           })}
         </div>
@@ -233,12 +234,13 @@ export function ReviewContent({ patient, scans, preferredScanId = '', baselineId
     </div>
 
     <section className="analysis-card tissue-card"><div className="analysis-header"><div><span className="section-kicker">Tissue segmentation</span><h2>Tissue composition</h2></div>
-      <div className="legend">{tissues.map(([key, title, color]) => <span key={key}><i style={{ background: color }} />{title}</span>)}</div></div>
+      <div className="legend" aria-label="Tissue color legend">{TISSUE_LABELS.map(({ key, label: title, color }) => <span key={key}><i className="tissue-swatch" style={{ background: color }} aria-hidden="true" />{title}</span>)}</div></div>
+      <p className="result-guide comparison-guide">Shares are model estimates for each wound selection. Older analyses may lack a necrosis/eschar score. A score of 0% means the model did not identify that tissue.</p>
       <div className="tissue-comparison">
         {[a, b].map((s, index) => <div className="tissue-column" key={s?.id || 'missing'}>
           <div className="tissue-column-title"><strong>{s ? label(s) : 'Baseline pending'}</strong><span>{s ? date(assessmentDate(s)) : ''}</span></div>
           {s?.tissue && !s.tissue.no_wound_detected && s.tissue.percentages ? <>
-            {tissues.map(([key, title, color]) => {
+            {TISSUE_LABELS.map(({ key, label: title, color }) => {
               const value = s.tissue.percentages[key]
               return <div className="tissue-bar-row" key={key}><div className="tissue-bar-label"><span>{title}</span><strong>{value == null ? 'Unavailable' : `${value.toFixed(1)}%`}</strong></div><div className="tissue-track"><div style={{ width: `${Math.min(100, Math.max(0, value || 0))}%`, background: color }} /></div></div>
             })}

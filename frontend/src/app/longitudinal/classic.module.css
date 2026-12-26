@@ -18,7 +18,7 @@
 }
 .page :global(.long-eyebrow) {
   color: #0F766E;
-  font-size: 11px;
+  font-size: 0.8125rem;
   font-weight: 800;
   letter-spacing: .12em;
   text-transform: uppercase;
@@ -52,7 +52,7 @@
 .page :global(.patient-chip strong),
 .page :global(.patient-chip span) { display: block; }
 .page :global(.patient-chip strong) { font-size: 13px; margin-bottom: 2px; }
-.page :global(.patient-chip div > span) { color: #94A3B8; font-size: 11px; }
+.page :global(.patient-chip div > span) { color: #526378; font-size: 0.8125rem; }
 
 .page :global(.timeline-bar) {
   display: grid;
@@ -84,7 +84,7 @@
   z-index: 2;
 }
 .page :global(.timeline-node.selected) { border-color: #0F766E; background: #0F766E; color: white; }
-.page :global(.timeline-number) { font-size: 11px; font-weight: 800; }
+.page :global(.timeline-number) { font-size: 0.8125rem; font-weight: 800; }
 .page :global(.timeline-line) {
   position: absolute;
   height: 2px;
@@ -95,20 +95,20 @@
 }
 .page :global(.timeline-meta) { display: flex; flex-direction: column; margin-top: 7px; min-width: 0; }
 .page :global(.timeline-meta strong) { font-size: 12px; white-space: nowrap; }
-.page :global(.timeline-meta > span) { color: #94A3B8; font-size: 10px; margin-top: 3px; }
+.page :global(.timeline-meta > span) { color: #526378; font-size: 0.8125rem; margin-top: 3px; }
 .page :global(.timeline-meta > div) { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
 .page :global(.mini-status) {
   border-radius: 999px;
   padding: 3px 7px;
-  font-size: 9px;
+  font-size: 0.8125rem;
   font-weight: 800;
 }
 .page :global(.mini-status.calibrated) { background: #DCFCE7; color: #166534; }
 .page :global(.mini-status.uncalibrated) { background: #FEF3C7; color: #92400E; }
-.page :global(.rate) { color: #475569; font-size: 9px; }
+.page :global(.rate) { color: #475569; font-size: 0.8125rem; }
 .page :global(.scan-selectors) { display: grid; grid-template-columns: minmax(0,1fr) 34px minmax(0,1fr); align-items: end; gap: 8px; }
 .page :global(.scan-selectors label) { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.page :global(.scan-selectors label > span) { color: #475569; font-size: 10px; font-weight: 800; }
+.page :global(.scan-selectors label > span) { color: #475569; font-size: 0.8125rem; font-weight: 800; }
 .page :global(.scan-selectors select),
 .page :global(.scan-selectors input) {
   height: 38px;
@@ -118,7 +118,7 @@
   background: white;
   color: #0F172A;
   padding: 0 30px 0 9px;
-  font-size: 11px;
+  font-size: 0.8125rem;
   font-weight: 700;
   outline: none;
 }
@@ -159,7 +159,7 @@
   font-weight: 750;
 }
 .page :global(.view-tabs button.active) { background: #0F766E; color: white; }
-.page :global(.toolbar-status) { color: #475569; font-size: 10px; display: flex; align-items: center; gap: 6px; }
+.page :global(.toolbar-status) { color: #475569; font-size: 0.8125rem; display: flex; align-items: center; gap: 6px; }
 .page :global(.status-dot) { width: 7px; height: 7px; border-radius: 50%; background: #10B981; box-shadow: 0 0 0 3px #DCFCE7; }
 
 .page :global(.analysis-grid) {
@@ -174,19 +174,22 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
   border-bottom: 1px solid #E2E8F0;
   padding: 12px 16px;
 }
 .page :global(.section-kicker) {
   display: block;
-  color: #94A3B8;
-  font-size: 9px;
+  color: #526378;
+  font-size: 0.8125rem;
   font-weight: 800;
   letter-spacing: .08em;
   text-transform: uppercase;
   margin-bottom: 3px;
 }
 .page :global(.analysis-header h2) { font-size: 15px; letter-spacing: -.02em; }
+.page :global(.comparison-guide) { margin: 12px 16px; }
 .page :global(.measurement-table) { width: 100%; }
 .page :global(.measurement-row) {
   display: grid;
@@ -195,28 +198,29 @@
   min-height: 48px;
   border-bottom: 1px solid #F1F5F9;
   padding: 0 16px;
-  font-size: 12px;
+  font-size: 0.875rem;
+  gap: 8px;
 }
 .page :global(.measurement-row:last-child) { border-bottom: 0; }
 .page :global(.measurement-head) {
   min-height: 36px;
   background: #F8FAFC;
-  color: #94A3B8;
-  font-size: 9px;
+  color: #526378;
+  font-size: 0.8125rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: .05em;
 }
-.page :global(.measurement-row strong) { font-size: 11px; }
-.page :global(.measurement-row > span) { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 750; }
-.page :global(.measurement-row small) { color: #94A3B8; font-size: 9px; }
-.page :global(.delta-values) { display: flex; gap: 5px; align-items: center; }
+.page :global(.measurement-row strong) { font-size: 0.8125rem; }
+.page :global(.measurement-row > span) { font-variant-numeric: tabular-nums; font-weight: 700; }
+.page :global(.measurement-row small) { color: #526378; font-size: 0.8125rem; }
+.page :global(.delta-values) { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .page :global(.delta),
 .page :global(.delta-percent) {
   border-radius: 999px;
   padding: 4px 6px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.8125rem;
   font-weight: 800;
   white-space: nowrap;
 }
@@ -237,7 +241,7 @@
 .page :global(.trend-chart svg) { width: 100%; height: auto; }
 
 .page :global(.tissue-card) { margin-top: 12px; }
-.page :global(.legend) { display: flex; gap: 12px; color: #475569; font-size: 9px; }
+.page :global(.legend) { display: flex; flex-wrap: wrap; gap: 8px 12px; color: #475569; font-size: 0.8125rem; }
 .page :global(.legend span) { display: flex; align-items: center; gap: 5px; }
 .page :global(.legend i) { width: 8px; height: 8px; border-radius: 2px; }
 .page :global(.tissue-comparison) { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
@@ -245,18 +249,18 @@
 .page :global(.tissue-column + .tissue-column) { border-left: 1px solid #E2E8F0; }
 .page :global(.tissue-column-title) { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .page :global(.tissue-column-title strong) { font-size: 12px; }
-.page :global(.tissue-column-title span) { color: #94A3B8; font-size: 9px; }
+.page :global(.tissue-column-title span) { color: #526378; font-size: 0.8125rem; }
 .page :global(.tissue-bar-row) { margin-top: 9px; }
-.page :global(.tissue-bar-label) { display: flex; justify-content: space-between; font-size: 10px; margin-bottom: 5px; }
+.page :global(.tissue-bar-label) { display: flex; justify-content: space-between; font-size: 0.8125rem; margin-bottom: 5px; }
 .page :global(.tissue-bar-label span) { color: #475569; }
 .page :global(.tissue-track) { height: 7px; border-radius: 999px; background: #F1F5F9; overflow: hidden; }
 .page :global(.tissue-track div) { height: 100%; border-radius: 999px; }
-.page :global(.coverage) { display: flex; justify-content: space-between; border-top: 1px solid #F1F5F9; margin-top: 12px; padding-top: 9px; color: #475569; font-size: 10px; }
+.page :global(.coverage) { display: flex; justify-content: space-between; border-top: 1px solid #F1F5F9; margin-top: 12px; padding-top: 9px; color: #475569; font-size: 0.8125rem; }
 .page :global(.coverage strong) { color: #0F172A; }
 .page :global(.tissue-empty) { min-height: 128px; display: grid; place-items: center; align-content: center; text-align: center; border: 1px dashed #FDE68A; border-radius: 9px; background: #FFFBEB; color: #92400E; }
 .page :global(.tissue-empty > span) { font-size: 18px; opacity: .5; }
-.page :global(.tissue-empty strong) { font-size: 11px; margin-top: 5px; }
-.page :global(.tissue-empty p) { max-width: 280px; color: #475569; font-size: 9px; margin-top: 4px; }
+.page :global(.tissue-empty strong) { font-size: 0.8125rem; margin-top: 5px; }
+.page :global(.tissue-empty p) { max-width: 280px; color: #475569; font-size: 0.8125rem; margin-top: 4px; }
 
 .page :global(.clinical-footer) {
   display: grid;
@@ -269,8 +273,8 @@
   background: white;
   padding: 12px 14px;
 }
-.page :global(.disclaimer strong) { display: block; color: #475569; font-size: 10px; margin-bottom: 3px; }
-.page :global(.disclaimer p) { max-width: 820px; color: #94A3B8; font-size: 9px; line-height: 1.5; }
+.page :global(.disclaimer strong) { display: block; color: #475569; font-size: 0.8125rem; margin-bottom: 3px; }
+.page :global(.disclaimer p) { max-width: 820px; color: #526378; font-size: 0.8125rem; line-height: 1.5; }
 .page :global(.export-button) {
   min-width: 210px;
   height: 42px;
@@ -279,7 +283,7 @@
   background: #0F766E;
   color: white;
   cursor: pointer;
-  font-size: 11px;
+  font-size: 0.8125rem;
   font-weight: 800;
 }
 .page :global(.export-button span) {
@@ -287,7 +291,7 @@
   border-left: 1px solid rgba(255,255,255,.25);
   padding-left: 7px;
   opacity: .75;
-  font-size: 9px;
+  font-size: 0.8125rem;
 }
 
 @media (max-width: 900px) {
@@ -330,10 +334,16 @@
   .page :global(.toolbar-status) { display: none; }
   .page :global(.measurement-row) { grid-template-columns: 1.25fr .75fr .75fr; padding: 10px 12px; gap: 4px 8px; }
   .page :global(.measurement-row > :nth-child(4)) { grid-column: 1 / -1; margin: 4px 0 2px; }
-  .page :global(.measurement-head > :nth-child(4)) { display: none; }
+  .page :global(.measurement-head > :nth-child(4)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
   .page :global(.tissue-comparison) { grid-template-columns: 1fr; }
   .page :global(.tissue-column + .tissue-column) { border-left: 0; border-top: 1px solid #E2E8F0; }
-  .page :global(.legend) { display: none; }
+  .page :global(.legend) { justify-content: flex-start; }
   .page :global(.clinical-footer) { grid-template-columns: 1fr; }
   .page :global(.export-button) { width: 100%; min-height: 44px; font-size: 13px; }
 }
@@ -344,7 +354,7 @@
   --border: #E2E8F0;
   --heading: #0F172A;
   --text: #475569;
-  --muted: #94A3B8;
+  --muted: #526378;
   --teal: #0F766E;
   --teal-pale: #E2F3EF;
 }
@@ -455,7 +465,7 @@
   background: var(--surface);
 }
 .page :global(.summary-item > span),
-.page :global(.summary-item small) { display: block; color: var(--text); font-size: 11px; }
+.page :global(.summary-item small) { display: block; color: var(--text); font-size: 0.8125rem; }
 .page :global(.summary-item strong) { display: block; margin: 7px 0 4px; font-size: 22px; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .page :global(.summary-item small) { min-height: 15px; color: var(--muted); line-height: 1.4; }
 .page :global(.overview-section) {
@@ -546,7 +556,7 @@
 .page :global(.history-change),
 .page :global(.history-status) { color: var(--text); }
 .page :global(.history-measurement) { font-weight: 700; font-variant-numeric: tabular-nums; }
-.page :global(.history-status) { font-size: 11px; }
+.page :global(.history-status) { font-size: 0.8125rem; }
 .page :global(.history-detail),
 .page :global(.history-unassign),
 .page :global(.text-button) {
@@ -598,12 +608,12 @@
 .page :global(.observation-scans),
 .page :global(.observation-footer details > p span) { color: var(--muted); }
 .page :global(.observation-item > p) { margin: 8px 0; color: var(--heading); font-size: 13px; line-height: 1.55; white-space: pre-wrap; }
-.page :global(.observation-scans) { display: block; margin: 7px 0; font-size: 11px; }
+.page :global(.observation-scans) { display: block; margin: 7px 0; font-size: 0.8125rem; }
 .page :global(.observation-footer) { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
 .page :global(.observation-footer details) { color: var(--text); font-size: 12px; }
 .page :global(.observation-footer details summary) { cursor: pointer; padding: 6px 0; min-height: 36px; display: inline-flex; align-items: center; }
 .page :global(.observation-footer details > p) { display: grid; gap: 4px; max-width: 680px; padding: 8px 0 0 10px; white-space: pre-wrap; }
-.page :global(.long-disclaimer) { display: flex; gap: 9px; align-items: flex-start; margin: 16px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.page :global(.long-disclaimer) { display: flex; gap: 9px; align-items: flex-start; margin: 16px 0 0; color: var(--muted); font-size: 0.8125rem; line-height: 1.5; }
 .page :global(.long-disclaimer svg) { flex: 0 0 auto; color: var(--teal); }
 @media (max-width: 850px) {
   .page :global(.summary-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }

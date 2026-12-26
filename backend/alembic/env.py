@@ -5,6 +5,10 @@ from sqlalchemy import pool
 
 from alembic import context
 
+from app.local_env import load_local_env
+
+load_local_env()
+
 from app.database import Base, DATABASE_URL
 from app.models import db as models
 

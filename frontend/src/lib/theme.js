@@ -11,11 +11,15 @@ export const COLORS = {
   text: '#53645F',
   muted: '#899893',
   textMuted: '#687874',
-  granulation: '#10B981',
-  fibrin: '#D97706',
-  callus: '#2878A8',
-  necrosis_eschar: '#9F2D89',
 }
+
+// These swatches match the base colours in tissue/lib/inference.py.
+export const TISSUE_LABELS = [
+  { key: 'granulation', label: 'Granulation', color: '#28BE3C' },
+  { key: 'fibrin', label: 'Fibrin', color: '#DC2828' },
+  { key: 'callus', label: 'Callus', color: '#325ADC' },
+  { key: 'necrosis_eschar', label: 'Necrosis/eschar', color: '#C837B4' },
+]
 
 export const STATUS_STYLE = {
   queued: { color: '#53645F', background: '#EEF2F0' },
