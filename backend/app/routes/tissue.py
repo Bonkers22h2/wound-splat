@@ -51,6 +51,7 @@ def _as_dict(result: TissueResult) -> dict:
             "fibrin": result.fibrin_percent,
             "granulation": result.granulation_percent,
             "callus": result.callus_percent,
+            "necrosis_eschar": result.necrosis_eschar_percent,
         },
         "created_at": result.created_at,
     }
@@ -110,6 +111,7 @@ def analyse_tissue(scan_id: str, box: BoxRequest, db: Session = Depends(get_db),
     stored.fibrin_percent = percentages.get("fibrin")
     stored.granulation_percent = percentages.get("granulation")
     stored.callus_percent = percentages.get("callus")
+    stored.necrosis_eschar_percent = percentages.get("necrosis_eschar")
     stored.overlay_path = result.get("overlay")
     stored.model_checkpoint_filename = model.get("checkpoint_filename")
     stored.model_checkpoint_sha256 = model.get("checkpoint_sha256")

@@ -77,6 +77,7 @@ def rebuild_report_with_tissue(scan, tissue_result) -> bool:
             "fibrin_percent": tissue_result.fibrin_percent,
             "granulation_percent": tissue_result.granulation_percent,
             "callus_percent": tissue_result.callus_percent,
+            "necrosis_eschar_percent": tissue_result.necrosis_eschar_percent,
             "no_wound_detected": tissue_result.no_wound_detected,
             "wound_fraction_of_box": tissue_result.wound_fraction_of_box,
             "frame_filename": tissue_result.frame_filename,

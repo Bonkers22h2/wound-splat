@@ -125,6 +125,15 @@ processes may also have access, so use only disposable test data. Compare the
 printed hash with `Get-FileHash .\tissue\checkpoints\tissue_custom_80_20.pt`
 on your computer. Both transfers must finish successfully before tissue testing.
 
+For the Batch 3 necrosis/eschar test, use a five-class image and copy
+`experiments/tissue_necrosis_209_vs_batch03/expanded_fold5/checkpoint.pt`
+to the Pod model directory as `batch3-fold5.pt`. Verify the SHA-256 is
+`6b485705e1cf2d4b9493eebe18faa845b3b1986ba08b7e4e4c8ce7891834674c`.
+Set `TISSUE_CHECKPOINT=/app/tissue/checkpoints/batch3-fold5.pt`.
+Keep model weights outside Git and the image. Back up the database and
+apply the new migration before updating an existing Pod. The original
+checkpoint remains the default when this setting is empty.
+
 ## 5. Test and clean up
 
 Open the Runpod-provided HTTPS address. Test signup and recovery using an email

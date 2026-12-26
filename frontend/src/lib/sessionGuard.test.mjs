@@ -66,6 +66,20 @@ test('a delayed old session response cannot restore the previous account', async
   guard.dispose()
 })
 
+test('visibility and focus share the in-flight check when returning to a tab', async () => {
+  const browser = environment(), requests = []
+  const guard = watchSession(browser, () => new Promise(resolve => requests.push(resolve)), () => {})
+  requests[0]({ id: 'doctor' })
+  await tick()
+  browser.document.visibilityState = 'hidden'
+  browser.document.dispatchEvent(new Event('visibilitychange'))
+  browser.document.visibilityState = 'visible'
+  browser.document.dispatchEvent(new Event('visibilitychange'))
+  browser.dispatchEvent(new Event('focus'))
+  assert.equal(requests.length, 2)
+  guard.dispose()
+})
+
 test('network failures fail closed and a disposed watcher cannot update the page', async () => {
   const browser = environment(), states = []
   const guard = watchSession(browser, async () => { throw new Error('Offline') }, s => states.push(s))

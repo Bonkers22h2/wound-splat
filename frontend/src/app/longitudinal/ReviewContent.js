@@ -36,7 +36,7 @@ const elapsedBetween = (first, second) => {
     ? `${days} day${days === 1 ? '' : 's'} ${hours} hr${hours === 1 ? '' : 's'} apart`
     : `${days} day${days === 1 ? '' : 's'} apart`
 }
-const tissues = [['granulation', 'Granulation', '#10B981'], ['fibrin', 'Fibrin', '#F59E0B'], ['callus', 'Callus', '#3B82F6']]
+const tissues = [['granulation', 'Granulation', '#10B981'], ['fibrin', 'Fibrin', '#F59E0B'], ['callus', 'Callus', '#3B82F6'], ['necrosis_eschar', 'Necrosis/eschar', '#9F2D89']]
 
 function ScanAutocomplete({ id, fieldLabel, ariaLabel, value, options, disabled, onSelect }) {
   const [query, setQuery] = useState(value)

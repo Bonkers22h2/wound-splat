@@ -14,6 +14,7 @@ export const COLORS = {
   granulation: '#10B981',
   fibrin: '#D97706',
   callus: '#2878A8',
+  necrosis_eschar: '#9F2D89',
 }
 
 export const STATUS_STYLE = {

@@ -169,3 +169,10 @@ def test_sharpest_frame_only_considers_the_opening_frames(tmp_path):
         paths.append(p)
 
     assert pick_sharpest(paths, count=5) != paths[7]
+def test_necrosis_is_counted_only_for_a_model_that_supports_it():
+    legacy = tissue_percentages(np.array([[0, 1, 1]]))
+    assert "necrosis_eschar" not in legacy
+    assert tissue_percentages(np.array([[0, 1, 1]]), 5)["necrosis_eschar"] == 0
+    extended = tissue_percentages(np.array([[0, 1, 4, 4]]), 5)
+    assert extended["necrosis_eschar"] == pytest.approx(200 / 3)
+    assert sum(extended.values()) == pytest.approx(100)
