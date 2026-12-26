@@ -221,8 +221,12 @@ the new backend. The migration scopes patient identifiers to each clinician and
 preserves existing ownership. A downgrade is blocked if different clinicians
 have since created patients with the same identifier.
 
-For local testing in PowerShell, set the variables in the same terminal that
-starts the backend (do not share the app password):
+For local development, copy `.env.example` to `.env` at the repository root and
+fill in the required values. The backend and Alembic load this file automatically
+in development. Environment variables set by the shell or the deployment take
+precedence. Restart the backend after editing `.env`.
+
+You can also set the values in the PowerShell window that starts the backend:
 
 ```powershell
 $env:GMAIL_ADDRESS = Read-Host "Wound-Splat Gmail address"
