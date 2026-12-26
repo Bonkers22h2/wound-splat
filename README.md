@@ -272,6 +272,9 @@ can otherwise use bandwidth and temporary storage before authentication.
 
 ## Running the System
 
+For a local container setup, see the [Docker guide](deploy/docker/README.md).
+For a disposable Runpod test, see the [Runpod guide](deploy/docker/RUNPOD.md).
+
 ### Tissue analysis setup
 
 From the repository root, create the separate tissue environment:
@@ -281,7 +284,7 @@ py -3.11 -m venv tissue-venv
 .\tissue-venv\Scripts\python.exe -m pip install -r tissue/requirements.txt --extra-index-url https://download.pytorch.org/whl/cu126
 ```
 
-Supply the trained checkpoint at `tissue/checkpoints/tissue_official_split.pt`.
+Supply the trained checkpoint at `tissue/checkpoints/tissue_custom_80_20.pt`.
 It is not included in Git. The backend invokes `tissue.segment_image` through
 this environment; the dataset is needed for training, not for inference.
 See [tissue setup](tissue/README.md) for data access and training instructions.
