@@ -2,6 +2,7 @@ import os
 import queue
 import uuid
 from datetime import datetime, timedelta
+from io import BytesIO
 from pathlib import Path
 
 from fastapi import APIRouter, Cookie, Depends, File, Form, HTTPException, Request, Response, UploadFile, status
@@ -371,16 +372,24 @@ def get_patient_report(
     patient: Patient = Depends(require_portal_patient),
     db: Session = Depends(get_db),
 ):
+    from app.services.measurements import saved_measurement_metadata
+    from generate_report import write_patient_report
+
     scan = _owned_scan(db, patient, scan_id)
     if scan.status != ScanStatus.RENDERED:
         raise HTTPException(status_code=400, detail="Scan not yet complete.")
-    if not scan.output_path:
-        raise HTTPException(status_code=404, detail="Report not generated yet.")
-    report_path = os.path.join(scan.output_path, "report.pdf")
-    if not os.path.exists(report_path):
-        raise HTTPException(status_code=404, detail="Report not generated yet.")
-    return FileResponse(
-        report_path,
+    measurements = {
+        key: getattr(scan.measurements, key, None)
+        for key in ("width_cm", "height_cm", "max_depth_mm", "surface_area_cm2", "volume_cm3")
+    }
+    pdf = BytesIO()
+    write_patient_report(
+        pdf, patient_name=patient.name, assessment_date=scan.assessed_at or scan.created_at,
+        measurements=measurements, scale_calibrated=scan.scale_cm_per_unit is not None,
+        measurement_status=saved_measurement_metadata(scan.output_path).get("measurement_status"),
+    )
+    return Response(
+        pdf.getvalue(),
         media_type="application/pdf",
-        filename=f"wound_report_{scan_id}.pdf",
+        headers={"Content-Disposition": 'attachment; filename="wound-scan-summary.pdf"'},
     )

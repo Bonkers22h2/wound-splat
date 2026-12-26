@@ -203,7 +203,10 @@ def test_patient_cannot_access_another_patients_scan_or_report(portal):
     db.commit()
 
     assert patient_client.get("/patient-portal/scans/own-scan/ply").status_code == 200
-    assert patient_client.get("/patient-portal/reports/own-scan/pdf").content == b"private report"
+    summary = patient_client.get("/patient-portal/reports/own-scan/pdf")
+    assert summary.status_code == 200
+    assert summary.content.startswith(b"%PDF")
+    assert summary.headers["content-type"] == "application/pdf"
     assert patient_client.get("/patient-portal/scans/foreign-scan/ply").status_code == 404
     assert patient_client.get("/patient-portal/reports/foreign-scan/pdf").status_code == 404
 

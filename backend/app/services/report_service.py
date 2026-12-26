@@ -14,8 +14,9 @@ def generate_scan_report(scan_id: str, **report_kwargs) -> bool:
         from generate_report import generate_report
         from app.services.measurements import saved_measurement_metadata
 
-        report_kwargs.setdefault('measurement_mode', saved_measurement_metadata(
-            report_kwargs.get('output_dir'))['measurement_mode'])
+        metadata = saved_measurement_metadata(report_kwargs.get("output_dir"))
+        report_kwargs.setdefault("measurement_mode", metadata["measurement_mode"])
+        report_kwargs.setdefault("measurement_status", metadata.get("measurement_status"))
         report_path = generate_report(scan_id=scan_id, **report_kwargs)
         if not isinstance(report_path, (str, os.PathLike)) or not os.path.isfile(report_path):
             raise RuntimeError("Patient report PDF was not created.")

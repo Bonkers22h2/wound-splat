@@ -1,6 +1,8 @@
 import os
 import glob
+from math import isfinite
 from datetime import datetime
+from xml.sax.saxutils import escape
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
 from reportlab.lib.units import cm
@@ -304,15 +306,72 @@ def get_recommendation(surface_area, volume, max_depth, scale_calibrated=True,
     return severity, severity_label, severity_color, severity_bg, assessment, recs
 
 
+def write_patient_report(destination, *, patient_name, assessment_date, measurements,
+                         scale_calibrated, measurement_status=None):
+    """Write a plain-language PDF to a path or binary stream."""
+    body = ParagraphStyle("PatientBody", fontSize=12, leading=17, spaceAfter=10,
+                          textColor=colors.HexColor("#24354A"))
+    heading = ParagraphStyle("PatientHeading", parent=body, fontName="Helvetica-Bold",
+                             fontSize=15, leading=20, spaceBefore=12, textColor=TEAL)
+    title = ParagraphStyle("PatientTitle", parent=heading, fontSize=25, leading=30)
+    date = assessment_date.strftime("%B %d, %Y") if assessment_date else "Date unavailable"
+    story = [
+        Paragraph("Your wound scan", title),
+        Paragraph(f"<b>Patient:</b> {escape(patient_name)}<br/><b>Scan date:</b> {date}", body),
+        Paragraph("About this scan", heading),
+        Paragraph("This summary shows the size estimates available from your wound video.", body),
+    ]
+    fields = (
+        ("Width", "width_cm", "cm"),
+        ("Height", "height_cm", "cm"),
+        ("Deepest point", "max_depth_mm", "mm"),
+        ("Surface area", "surface_area_cm2", "cm²"),
+        ("Volume", "volume_cm3", "cm³"),
+    )
+    can_show = scale_calibrated and measurement_status != "boundary_review_required"
+    rows = [[Paragraph("<b>Measurement</b>", body), Paragraph("<b>Estimated size</b>", body)]]
+    for label, key, unit in fields:
+        value = measurements.get(key)
+        if can_show and value is not None and isfinite(value):
+            rows.append([Paragraph(label, body), Paragraph(f"{value:.2f} {unit}", body)])
+    if len(rows) > 1:
+        story.append(Table(rows, colWidths=[9*cm, 8*cm], style=TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), TEAL_LIGHT),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, LIGHT_GRAY]),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 12),
+            ("TOPPADDING", (0, 0), (-1, -1), 6),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ])))
+    else:
+        story.append(Paragraph("Size estimates are unavailable for this scan.", body))
+    story.extend([
+        Paragraph("Talk with your care team", heading),
+        Paragraph("Your care team can explain what the scan means for you. "
+                  "Bring this summary to your next visit or contact your clinic if you have questions.", body),
+    ])
+    SimpleDocTemplate(destination, pagesize=A4, leftMargin=2*cm, rightMargin=2*cm,
+                      topMargin=1.8*cm, bottomMargin=1.8*cm,
+                      title="Your wound scan").build(story)
+
+
 def generate_report(scan_id, patient_name, patient_code, video_filename,
                     output_dir, measurements, template_dir=None, registration_rate=None,
                     render_iteration=15000, tissue=None, scale_calibrated=True,
                     measurement_mode='geometry', pdf_filename='report.pdf',
                     clinician_report=False, assessment_date=None, wound_label=None,
-                    wound_location=None):
+                    wound_location=None, measurement_status=None):
 
     # build the full pdf report for a scan and save it to the output folder
     pdf_path = os.path.join(output_dir, pdf_filename)
+    if not clinician_report:
+        write_patient_report(
+            pdf_path, patient_name=patient_name, assessment_date=assessment_date,
+            measurements=measurements, scale_calibrated=scale_calibrated,
+            measurement_status=measurement_status,
+        )
+        return pdf_path
+
     doc = SimpleDocTemplate(pdf_path, pagesize=A4,
                             rightMargin=1.8*cm, leftMargin=1.8*cm,
                             topMargin=1.5*cm, bottomMargin=1.5*cm)
@@ -321,11 +380,7 @@ def generate_report(scan_id, patient_name, patient_code, video_filename,
     story = []
 
     # ── HEADER ──────────────────────────────────────────────────────
-    report_title = (
-        "Clinician Technical Report"
-        if clinician_report
-        else "3D Wound Assessment Report"
-    )
+    report_title = "Clinician Technical Report"
     header_data = [[
         Paragraph(
             '<font color="white"><b>⚕ Wound-Splat</b></font><br/>'
@@ -356,25 +411,17 @@ def generate_report(scan_id, patient_name, patient_code, video_filename,
 
     # ── PATIENT INFO ─────────────────────────────────────────────────
     section_title("Patient Information")
-    if clinician_report:
-        assessment_date_display = (
-            assessment_date.strftime("%B %d, %Y")
-            if assessment_date else "Not recorded"
-        )
-        info_data = [
-            ['Patient Name', patient_name, 'Patient Code', patient_code],
-            ['Wound', wound_label or 'Not linked',
-             'Anatomical Site', wound_location or 'Not recorded'],
-            ['Assessment Date', assessment_date_display, 'Video File', video_filename],
-            ['Reconstruction', '3D Gaussian Splatting', 'Status', 'Completed'],
-        ]
-    else:
-        info_data = [
-            ['Patient Name', patient_name, 'Patient Code', patient_code],
-            ['Assessment Date', datetime.now().strftime("%B %d, %Y"),
-             'Video File', video_filename],
-            ['Reconstruction', '3D Gaussian Splatting', 'Status', 'Completed'],
-        ]
+    assessment_date_display = (
+        assessment_date.strftime("%B %d, %Y")
+        if assessment_date else "Not recorded"
+    )
+    info_data = [
+        ['Patient Name', patient_name, 'Patient Code', patient_code],
+        ['Wound', wound_label or 'Not linked',
+         'Anatomical Site', wound_location or 'Not recorded'],
+        ['Assessment Date', assessment_date_display, 'Video File', video_filename],
+        ['Reconstruction', '3D Gaussian Splatting', 'Status', 'Completed'],
+    ]
     info_table = Table(info_data, colWidths=[4*cm, 6*cm, 3.5*cm, 4*cm])
     info_table.setStyle(TableStyle([
         ('FONTSIZE', (0,0), (-1,-1), 9),
@@ -389,9 +436,7 @@ def generate_report(scan_id, patient_name, patient_code, video_filename,
     story.append(info_table)
 
     # ── MEASUREMENTS ─────────────────────────────────────────────────
-    section_title(
-        "Geometric Assessment" if clinician_report else "Wound Measurements"
-    )
+    section_title("Geometric Assessment")
     surface_area = measurements.get("surface_area_cm2")
     volume = measurements.get("volume_cm3")
     max_depth = measurements.get("max_depth_mm")
@@ -432,7 +477,7 @@ def generate_report(scan_id, patient_name, patient_code, video_filename,
     secondary_data = [
         ['Wound Width', f'{metric(width)} cm', 'Wound Height', f'{metric(height)} cm'],
         [
-            'Frame Registration Rate' if clinician_report else 'Reconstruction Quality',
+            'Frame Registration Rate',
             accuracy_display,
             'Points Reconstructed',
             measurements.get("point_count", "N/A"),

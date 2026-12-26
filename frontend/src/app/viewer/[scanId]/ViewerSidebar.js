@@ -5,9 +5,10 @@ import { scanUrls } from '@/lib/api'
 import { COLORS } from '@/lib/theme'
 import { LoadError } from '../../components/LoadError'
 
-function MeasurementsList({ measurements }) {
+function MeasurementsList({ measurements, patientPortal }) {
   const calibrated = measurements.scale_calibrated
-  const display = (value, unit) => (calibrated && value != null ? `${value} ${unit}` : 'Unavailable')
+  const showSize = calibrated && (!patientPortal || measurements.measurement_status !== 'boundary_review_required')
+  const display = (value, unit) => (showSize && value != null ? `${value} ${unit}` : 'Unavailable')
   const rows = [
     { label: 'Surface Area', value: display(measurements.surface_area_cm2, 'cm²') },
     { label: 'Volume', value: display(measurements.volume_cm3, 'cm³') },
@@ -17,7 +18,10 @@ function MeasurementsList({ measurements }) {
   ]
   return (
     <div style={{ marginBottom: '20px' }}>
-      <h3 className="viewer-section-title">Wound measurements</h3>
+      <h3 className="viewer-section-title">{patientPortal ? 'Estimated wound size' : 'Wound measurements'}</h3>
+      {patientPortal && !showSize ? (
+        <p className="helper">Size estimates are unavailable for this scan.</p>
+      ) : <>
       <dl className="viewer-measurements">
         {rows.map(row => (
           <div key={row.label}>
@@ -26,6 +30,10 @@ function MeasurementsList({ measurements }) {
           </div>
         ))}
       </dl>
+      </>}
+      {patientPortal ? (
+        <p className="helper" style={{ marginTop: 8 }}>Your care team can explain these results.</p>
+      ) : <>
       <div
         className={`notice ${calibrated ? 'notice-success' : 'notice-warning'}`}
         style={{ marginTop: '10px', padding: '9px 11px', fontSize: '0.875rem' }}
@@ -41,6 +49,7 @@ function MeasurementsList({ measurements }) {
             ? 'Experimental measurement method. Accuracy has not been validated.'
             : 'Scale calibration does not establish clinical measurement accuracy.'}
       </p>
+      </>}
     </div>
   )
 }
@@ -106,8 +115,8 @@ export default function ViewerSidebar({
       <LoadError error={measurementError} stale={Boolean(measurements)} onRetry={onRetryMeasurements} />
       {measurements && (
         <>
-          <MeasurementsList measurements={measurements} />
-          <ReconstructionQuality measurements={measurements} />
+          <MeasurementsList measurements={measurements} patientPortal={patientPortal} />
+          {!patientPortal && <ReconstructionQuality measurements={measurements} />}
         </>
       )}
 
@@ -151,7 +160,7 @@ export default function ViewerSidebar({
         )}
 
         <a href={scanUrls.reportPdf(scanId, patientPortal)} className="btn btn-primary btn-block">
-          Download Report PDF
+          {patientPortal ? 'Download summary' : 'Download Report PDF'}
         </a>
 
         <Link href={back.href} className="btn btn-secondary btn-block">
