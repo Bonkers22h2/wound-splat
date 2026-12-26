@@ -71,10 +71,15 @@ def test_patient_summary_withholds_unreviewable_size_and_technical_details(monke
         )
     readable = text(stories[0])
     assert "Your wound scan" in readable
+    assert "Scan ng iyong sugat" in readable
     assert "December 15, 2026" in readable
+    assert "Petsa ng scan" in readable
+    assert "Width" in readable and "Lapad" in readable
     assert "1.25 cm" in readable
     assert "care team" in readable
+    assert "doktor o nars" in readable
     assert "unavailable" in text(stories[1])
+    assert "Walang maipakitang tinatayang sukat" in text(stories[1])
     assert "1.25 cm" not in text(stories[1])
     assert "Clinical Assessment" not in readable
     assert "Reconstruction" not in readable

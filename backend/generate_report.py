@@ -308,32 +308,53 @@ def get_recommendation(surface_area, volume, max_depth, scale_calibrated=True,
 
 def write_patient_report(destination, *, patient_name, assessment_date, measurements,
                          scale_calibrated, measurement_status=None):
-    """Write a plain-language PDF to a path or binary stream."""
+    """Write the English and Tagalog patient summary to a path or binary stream."""
     body = ParagraphStyle("PatientBody", fontSize=12, leading=17, spaceAfter=10,
                           textColor=colors.HexColor("#24354A"))
     heading = ParagraphStyle("PatientHeading", parent=body, fontName="Helvetica-Bold",
                              fontSize=15, leading=20, spaceBefore=12, textColor=TEAL)
     title = ParagraphStyle("PatientTitle", parent=heading, fontSize=25, leading=30)
-    date = assessment_date.strftime("%B %d, %Y") if assessment_date else "Date unavailable"
+    def bilingual(english, tagalog, style=body, *, translation_size=11):
+        return Paragraph(
+            f'{english}<br/><font color="#315E55" size="{translation_size}">'
+            f'{tagalog}</font>',
+            style,
+        )
+
+    date = (
+        Paragraph(assessment_date.strftime("%B %d, %Y"), body)
+        if assessment_date else bilingual("Date unavailable", "Walang petsang nakatala")
+    )
+    details = Table([
+        [bilingual("<b>Patient</b>", "Pasyente"), Paragraph(escape(patient_name), body)],
+        [bilingual("<b>Scan date</b>", "Petsa ng scan"), date],
+    ], colWidths=[4.3*cm, 12.7*cm], hAlign="LEFT", style=TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 2),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+    ]))
     story = [
-        Paragraph("Your wound scan", title),
-        Paragraph(f"<b>Patient:</b> {escape(patient_name)}<br/><b>Scan date:</b> {date}", body),
-        Paragraph("About this scan", heading),
-        Paragraph("This summary shows the size estimates available from your wound video.", body),
+        bilingual("Your wound scan", "Scan ng iyong sugat", title, translation_size=17),
+        details,
+        bilingual("About this scan", "Tungkol sa scan na ito", heading, translation_size=12),
+        bilingual("This summary shows the size estimates available from your wound video.",
+                  "Makikita rito ang mga tinatayang sukat ng sugat batay sa iyong video."),
     ]
     fields = (
-        ("Width", "width_cm", "cm"),
-        ("Height", "height_cm", "cm"),
-        ("Deepest point", "max_depth_mm", "mm"),
-        ("Surface area", "surface_area_cm2", "cm²"),
-        ("Volume", "volume_cm3", "cm³"),
+        ("Width", "Lapad", "width_cm", "cm"),
+        ("Height", "Taas", "height_cm", "cm"),
+        ("Deepest point", "Pinakamalalim na bahagi", "max_depth_mm", "mm"),
+        ("Surface area", "Lawak ng ibabaw", "surface_area_cm2", "cm²"),
+        ("Volume", "Bolumen ng sugat", "volume_cm3", "cm³"),
     )
     can_show = scale_calibrated and measurement_status != "boundary_review_required"
-    rows = [[Paragraph("<b>Measurement</b>", body), Paragraph("<b>Estimated size</b>", body)]]
-    for label, key, unit in fields:
+    rows = [[bilingual("<b>Measurement</b>", "Sukat"),
+             bilingual("<b>Estimated size</b>", "Tinatayang sukat")]]
+    for label, translation, key, unit in fields:
         value = measurements.get(key)
         if can_show and value is not None and isfinite(value):
-            rows.append([Paragraph(label, body), Paragraph(f"{value:.2f} {unit}", body)])
+            rows.append([bilingual(label, translation), Paragraph(f"{value:.2f} {unit}", body)])
     if len(rows) > 1:
         story.append(Table(rows, colWidths=[9*cm, 8*cm], style=TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), TEAL_LIGHT),
@@ -344,15 +365,19 @@ def write_patient_report(destination, *, patient_name, assessment_date, measurem
             ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
         ])))
     else:
-        story.append(Paragraph("Size estimates are unavailable for this scan.", body))
+        story.append(bilingual("Size estimates are unavailable for this scan.",
+                               "Walang maipakitang tinatayang sukat ng sugat para sa scan na ito."))
     story.extend([
-        Paragraph("Talk with your care team", heading),
-        Paragraph("Your care team can explain what the scan means for you. "
-                  "Bring this summary to your next visit or contact your clinic if you have questions.", body),
+        bilingual("Talk with your care team", "Kausapin ang iyong doktor o nars", heading,
+                  translation_size=12),
+        bilingual("Your care team can explain what the scan means for you. "
+                  "Bring this summary to your next visit or contact your clinic if you have questions.",
+                  "Maipapaliwanag ng iyong doktor o nars ang resulta ng scan. "
+                  "Dalhin ang buod na ito sa susunod mong pagbisita, o makipag-ugnayan sa klinika kung may tanong ka."),
     ])
     SimpleDocTemplate(destination, pagesize=A4, leftMargin=2*cm, rightMargin=2*cm,
                       topMargin=1.8*cm, bottomMargin=1.8*cm,
-                      title="Your wound scan").build(story)
+                      title="Your wound scan / Scan ng iyong sugat").build(story)
 
 
 def generate_report(scan_id, patient_name, patient_code, video_filename,
