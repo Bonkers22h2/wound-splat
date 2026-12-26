@@ -10,7 +10,7 @@ import { assessmentDate, formatMeasurement, measurementValue } from '@/lib/longi
 import { standaloneHref } from '@/lib/scanNavigation.mjs'
 import { PatientReview } from './LongitudinalReview'
 import { MetricTrendCharts } from './MetricTrendChart'
-import useLongitudinal, { formatShortDate, type ApiAssessment, type PatientRecord } from './useLongitudinal'
+import useLongitudinal, { formatShortDate, type ApiAssessment } from './useLongitudinal'
 import styles from './classic.module.css'
 
 function scanMeasurements(assessment: ApiAssessment) {
@@ -36,45 +36,6 @@ function rangeEndingAtLatest(assessments: ApiAssessment[], days: number) {
 
 function getErrorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback
-}
-
-function PatientSearch({ patients, selectedPatientId, disabled, onSelect }: {
-  patients: PatientRecord[]
-  selectedPatientId: string
-  disabled: boolean
-  onSelect: (patientId: string) => void
-}) {
-  const selected = patients.find(item => item.id === selectedPatientId)
-  const selectedLabel = selected ? `${selected.name} (${selected.patient_code})` : ''
-  const [query, setQuery] = useState(selectedLabel)
-  const options = patients.map(item => ({
-    id: item.id,
-    label: `${item.name} (${item.patient_code})`,
-  }))
-
-  return <label className="long-select-field">
-    <span>Patient</span>
-    <input
-      className="select"
-      type="text"
-      aria-label="Patient"
-      aria-autocomplete="list"
-      list="patient-search-options"
-      value={query}
-      placeholder={patients.length ? 'Search patients...' : 'No registered patients yet'}
-      disabled={disabled}
-      onChange={event => {
-        const nextQuery = event.target.value
-        setQuery(nextQuery)
-        const match = options.find(option => option.label === nextQuery)
-        if (match) onSelect(match.id)
-      }}
-      onBlur={() => setQuery(selectedLabel)}
-    />
-    <datalist id="patient-search-options">
-      {options.map(option => <option key={option.id} value={option.label} />)}
-    </datalist>
-  </label>
 }
 
 export default function LongitudinalPage() {
@@ -277,13 +238,25 @@ function LongitudinalContent() {
 
         <section className="card long-selector-card" aria-label="Select patient and tracked wound">
           <div className="selection-row">
-            <PatientSearch
-              key={`${data.selectedPatientId}:${patient?.name || ''}:${patient?.patient_code || ''}`}
-              patients={data.patients}
-              selectedPatientId={data.selectedPatientId}
-              disabled={data.loading || data.patients.length === 0}
-              onSelect={patientId => { setDetailScanId(''); data.selectPatient(patientId) }}
-            />
+            <label className="long-select-field">
+              <span>Patient</span>
+              <select
+                className="select"
+                value={patient?.id ?? ''}
+                disabled={data.loading || data.patients.length === 0}
+                onChange={event => {
+                  setDetailScanId('')
+                  data.selectPatient(event.target.value)
+                }}
+              >
+                <option value="" disabled>
+                  {data.loading ? 'Loading patients…' : data.patients.length ? 'Select a patient' : 'No registered patients yet'}
+                </option>
+                {data.patients.map(item => (
+                  <option key={item.id} value={item.id}>{item.name} ({item.patient_code})</option>
+                ))}
+              </select>
+            </label>
             <label className="long-select-field">
               <span>Tracked wound</span>
               <select className="select" value={data.selectedWoundId}

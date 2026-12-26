@@ -16,7 +16,7 @@
   --border-strong: #CBD6D1;
   --heading: #152522;
   --text: #53645F;
-  --muted: #7C8D88;
+  --muted: #566963;
 }
 
 * {
@@ -393,7 +393,8 @@ a {
 
 .card-subtitle {
   display: block;
-  font-size: 12px;
+  font-size: 0.875rem;
+  line-height: 1.5;
   color: var(--muted);
   margin-top: 2px;
 }
@@ -652,7 +653,7 @@ textarea.input {
   width: max-content;
   border-radius: 6px;
   padding: 5px 9px;
-  font-size: 11px;
+  font-size: 0.8125rem;
   line-height: 1.2;
   font-weight: 750;
   letter-spacing: 0.01em;
@@ -764,6 +765,14 @@ textarea.input {
   overflow-x: auto;
 }
 
+.table caption {
+  padding: 10px 16px;
+  text-align: left;
+  color: var(--text);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;
@@ -772,10 +781,8 @@ textarea.input {
 .table th {
   background: #F7F9F8;
   color: var(--text);
-  font-size: 11px;
+  font-size: 0.875rem;
   font-weight: 750;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   padding: 11px 16px;
   text-align: left;
   border-bottom: 1px solid var(--border);
@@ -783,7 +790,9 @@ textarea.input {
 
 .table td {
   padding: 14px 16px;
-  font-size: 13px;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
   border-bottom: 1px solid #EDF1EF;
   vertical-align: middle;
 }
@@ -798,6 +807,84 @@ textarea.input {
 
 .table tbody tr:hover {
   background: #FAFCFB;
+}
+
+.result-guide {
+  margin: 0 0 12px;
+  max-width: 68ch;
+  color: var(--text);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
+.scan-history-guide {
+  padding-inline: clamp(12px, 3vw, 20px);
+}
+
+.scan-status-guide {
+  margin: 12px clamp(12px, 3vw, 20px);
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--canvas);
+  color: var(--text);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.scan-status-guide summary {
+  min-height: 28px;
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.scan-status-guide dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 12px;
+  padding-block: 8px;
+}
+
+.scan-status-guide dd {
+  margin-top: 5px;
+}
+
+.tissue-swatch {
+  display: inline-block;
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 1px solid rgb(0 0 0 / 30%);
+  border-radius: 3px;
+}
+
+.tissue-result-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.viewer-section-title {
+  margin-bottom: 8px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.viewer-measurements > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.viewer-measurements dd {
+  color: var(--heading);
+  font-weight: 700;
+  text-align: right;
 }
 
 .tabs {

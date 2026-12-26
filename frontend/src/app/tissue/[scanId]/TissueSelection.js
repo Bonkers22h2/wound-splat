@@ -109,11 +109,11 @@ export default function TissueSelection({ scanId, embedded = false, onResult, re
             {result && !result.no_wound_detected && (
               <div style={{ marginTop: '1rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' }}>
-                  <h3 style={{ fontSize: '13px', margin: 0 }}>{matches ? 'Labelled wound' : 'Previously labelled wound'}</h3>
+                  <h3 style={{ fontSize: '1rem', margin: 0 }}>{matches ? 'Labelled wound' : 'Previously labelled wound'}</h3>
                   <button
                     type="button"
                     className="btn btn-secondary"
-                    style={{ minHeight: '36px', padding: '6px 10px', fontSize: '12px' }}
+                    style={{ minHeight: '44px', padding: '6px 10px', fontSize: '0.875rem' }}
                     onClick={() => setShowOriginalOverlay(prev => !prev)}
                   >
                     {showOriginalOverlay ? 'Show overlay' : 'Compare original'}

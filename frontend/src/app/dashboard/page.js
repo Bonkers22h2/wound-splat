@@ -1,4 +1,5 @@
 'use client'
+import ScanStatus from '../components/ScanStatus'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -280,12 +281,13 @@ export default function DashboardPage() {
                 <>
                   <div className="table-wrap desktop-table-only">
                     <table className="table">
+                      <caption>Recent assessments. Review recent submissions. Open a completed assessment to see its 3D scan.</caption>
                       <thead>
                         <tr>
-                          <th>Assessment</th>
-                          <th>Patient</th>
-                          <th>Status</th>
-                          <th>Review</th>
+                          <th scope="col">Assessment</th>
+                          <th scope="col">Patient</th>
+                          <th scope="col">Status</th>
+                          <th scope="col">Review</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -302,7 +304,7 @@ export default function DashboardPage() {
                               <span className="mono-code" style={{ fontSize: '12px' }}>{scan.patient_code || '—'}</span>
                             </td>
                             <td>
-                              <span className={`status status-${scan.status}`}>{scan.status}</span>
+                              <ScanStatus status={scan.status} />
                               {scan.status === 'processing' && (
                                 <div className="progress-bar" style={{ marginTop: '6px', minWidth: '96px' }}>
                                   <div style={{ width: `${scan.progress_percent || 0}%` }} />
@@ -334,7 +336,7 @@ export default function DashboardPage() {
                               {scan.patient_name || 'Patient'} · <span className="mono-code">{scan.patient_code || '—'}</span>
                             </div>
                           </div>
-                          <span className={`status status-${scan.status}`}>{scan.status}</span>
+                          <ScanStatus status={scan.status} />
                         </div>
                         <div className="mobile-record-meta">
                           {scan.created_at ? new Date(scan.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
@@ -384,12 +386,13 @@ export default function DashboardPage() {
                   <>
                     <div className="table-wrap desktop-table-only">
                       <table className="table">
+                        <caption>Patient summary. Assessment counts show how many submitted scans belong to each patient.</caption>
                         <thead>
                           <tr>
-                            <th>Patient</th>
-                            <th>Code</th>
-                            <th>Assessments</th>
-                            <th>Status</th>
+                            <th scope="col">Patient</th>
+                            <th scope="col">Code</th>
+                            <th scope="col">Assessments</th>
+                            <th scope="col">Status</th>
                           </tr>
                         </thead>
                         <tbody>

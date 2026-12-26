@@ -80,8 +80,8 @@ function MetricTrendChart({ scans, metric, onSelectScan, selectedScanId }) {
     </figure> : <p className="empty" role="status">No calibrated {label.toLowerCase()} measurements are available for this wound.</p>}
     <details className="trend-values"><summary>View exact values</summary>
       <div className="table-wrap"><table className="table">
-        <caption>{label} by scan</caption>
-        <thead><tr><th>Scan</th><th>Date (UTC)</th><th>{label} ({unit})</th></tr></thead>
+        <caption>{label} by scan. Unavailable values indicate that a calibrated measurement was missing.</caption>
+        <thead><tr><th scope="col">Scan</th><th scope="col">Scan date (UTC)</th><th scope="col">{label} ({unit})</th></tr></thead>
         <tbody>{scans.map((scan, index) => <tr key={scan.id}>
           <th scope="row">Scan {index + 1}</th><td>{dateLabel(assessmentDate(scan))}</td>
           <td>{formatMeasurement(measurementValue(scan, metric), unit)}</td>
