@@ -15,6 +15,7 @@ Exit codes: 0 success (including "no wound found"), 1 bad input or failure.
 """
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -38,10 +39,21 @@ DEFAULT_CHECKPOINT = CONFIGS.parent / "checkpoints" / "tissue_custom_80_20.pt"
 
 
 def load_model(checkpoint_path, device):
-    model = build_model(num_classes=4, pretrained=False)
-    checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
-    model.load_state_dict(checkpoint["model"])
-    model.tissue_normalization = checkpoint.get("normalization")
+    checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
+    if "model" in checkpoint and checkpoint.get("num_classes", 4) == 4:
+        num_classes = 4
+        weights = checkpoint["model"]
+        normalization = checkpoint.get("normalization")
+    elif checkpoint.get("num_classes") == 5 and checkpoint.get("architecture") == "mit_b3_unet_scse":
+        num_classes = 5
+        weights = checkpoint["state_dict"]
+        normalization = checkpoint["statistics"]["normalization"]
+    else:
+        raise ValueError("Unsupported tissue checkpoint format or architecture")
+    model = build_model(num_classes=num_classes, pretrained=False)
+    model.load_state_dict(weights)
+    model.tissue_normalization = normalization
+    model.tissue_num_classes = num_classes
     return model.to(device).eval()
 
 
@@ -53,7 +65,7 @@ def main():
     parser.add_argument("--box", nargs=4, type=int, required=True,
                         metavar=("LEFT", "TOP", "RIGHT", "BOTTOM"))
     parser.add_argument("--outdir", required=True)
-    parser.add_argument("--checkpoint", default=str(DEFAULT_CHECKPOINT))
+    parser.add_argument("--checkpoint", default=os.getenv("TISSUE_CHECKPOINT") or str(DEFAULT_CHECKPOINT))
     args = parser.parse_args()
 
     if args.frames_dir:
@@ -81,7 +93,7 @@ def main():
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model = load_model(args.checkpoint, device)
     mask = predict_mask(model, crop, device=device)
-    percentages = tissue_percentages(mask)
+    percentages = tissue_percentages(mask, model.tissue_num_classes)
 
     overlay_path = outdir / "tissue_overlay.png"
     Image.fromarray(render_overlay(crop, mask)).save(overlay_path)

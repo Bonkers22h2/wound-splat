@@ -104,6 +104,9 @@ def tissue_flowables(tissue, clinician_report=False):
         ["Callus", f"{tissue.get('callus_percent') or 0:.1f}%",
          "Thickened skin at the wound edge"],
     ]
+    necrosis = tissue.get("necrosis_eschar_percent")
+    if necrosis is not None:
+        rows.append(["Necrosis/eschar", f"{necrosis:.1f}%", "Model estimate"])
     table = Table(rows, colWidths=[4.5*cm, 3.5*cm, 9.5*cm])
     table.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, 0), TEAL_LIGHT),

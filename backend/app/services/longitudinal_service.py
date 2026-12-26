@@ -46,6 +46,7 @@ TISSUE_KEYS: tuple[dict[str, str], ...] = (
     {"key": "granulation_percent", "label": "Granulation"},
     {"key": "fibrin_percent", "label": "Fibrin"},
     {"key": "callus_percent", "label": "Callus"},
+    {"key": "necrosis_eschar_percent", "label": "Necrosis/eschar"},
 )
 
 
@@ -197,6 +198,7 @@ def build_assessment_record(
             "granulation_percent": gran,
             "fibrin_percent": fib,
             "callus_percent": cal,
+            "necrosis_eschar_percent": None if no_wound else clean_percentage(raw_tissue.necrosis_eschar_percent),
             "wound_fraction_of_box": clean_non_negative(raw_tissue.wound_fraction_of_box),
             "wound_fraction_percent": normalize_wound_fraction_percent(raw_tissue.wound_fraction_of_box),
             "no_wound_detected": no_wound,
@@ -410,8 +412,10 @@ def compare_assessments(
         tissue_shifts = {}
         for t in TISSUE_KEYS:
             key = t["key"]
-            a_val = base_tissue[key]
-            b_val = comp_tissue[key]
+            a_val = base_tissue.get(key)
+            b_val = comp_tissue.get(key)
+            if a_val is None or b_val is None:
+                continue
             tissue_shifts[key] = {
                 "label": t["label"],
                 "baseline_percent": round(a_val, 1),
@@ -608,6 +612,7 @@ def build_tissue_history(assessments: list[dict[str, Any]]) -> dict[str, Any]:
             "granulation_percent": t["granulation_percent"] if t else None,
             "fibrin_percent": t["fibrin_percent"] if t else None,
             "callus_percent": t["callus_percent"] if t else None,
+            "necrosis_eschar_percent": t.get("necrosis_eschar_percent") if t else None,
             "wound_fraction_of_box": t["wound_fraction_of_box"] if t else None,
             "wound_fraction_percent": t["wound_fraction_percent"] if t else None,
         }
@@ -618,10 +623,12 @@ def build_tissue_history(assessments: list[dict[str, Any]]) -> dict[str, Any]:
     averages = None
     shifts = None
     if usable_entries:
-        averages = {
-            t["key"]: round(sum(e[t["key"]] for e in usable_entries) / len(usable_entries), 1)
-            for t in TISSUE_KEYS
-        }
+        averages = {}
+        for tissue_type in TISSUE_KEYS:
+            key = tissue_type["key"]
+            values = [entry[key] for entry in usable_entries if entry[key] is not None]
+            if values:
+                averages[key] = round(sum(values) / len(values), 1)
     if len(usable_entries) >= 2:
         first, last = usable_entries[0], usable_entries[-1]
         shifts = {
@@ -632,6 +639,7 @@ def build_tissue_history(assessments: list[dict[str, Any]]) -> dict[str, Any]:
                 "percentage_point_change": round(last[t["key"]] - first[t["key"]], 1),
             }
             for t in TISSUE_KEYS
+            if first[t["key"]] is not None and last[t["key"]] is not None
         }
 
     return {
@@ -641,8 +649,8 @@ def build_tissue_history(assessments: list[dict[str, Any]]) -> dict[str, Any]:
         "averages": averages,
         "baseline_to_latest_shifts": shifts,
         "model_note": (
-            "Tissue shares reflect the live 4-class DFUTissue model (granulation, fibrin, callus, "
-            "background) as percentages of wound pixels totaling 100%; indicative decision support only."
+            "Tissue shares are model estimates as percentages of wound pixels. "
+            "Necrosis/eschar is available only for analyses using a model that supports it."
         ),
         "disclaimer": DECISION_SUPPORT_DISCLAIMER,
     }
@@ -699,6 +707,7 @@ def build_chart_series(assessments: list[dict[str, Any]]) -> dict[str, Any]:
             "granulation_percent": t["granulation_percent"] if (t and a["has_tissue"]) else None,
             "fibrin_percent": t["fibrin_percent"] if (t and a["has_tissue"]) else None,
             "callus_percent": t["callus_percent"] if (t and a["has_tissue"]) else None,
+            "necrosis_eschar_percent": t.get("necrosis_eschar_percent") if (t and a["has_tissue"]) else None,
         })
 
     return {

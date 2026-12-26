@@ -222,15 +222,24 @@ def test_fetching_a_result_that_does_not_exist_returns_404(client):
     assert api.get("/scans/scan-done/tissue").status_code == 404
 
 
-def test_fetching_a_stored_result_returns_it(client):
+@pytest.mark.parametrize("necrosis", [None, 15.0])
+def test_fetching_a_stored_result_returns_it(client, monkeypatch, necrosis):
     api, _ = client
-    api.post("/scans/scan-done/tissue",
-             json={"left": 10, "top": 20, "right": 110, "bottom": 220})
+    percentages = dict(ANALYSED["percentages"])
+    if necrosis is not None:
+        percentages.update(callus=5.0, necrosis_eschar=necrosis)
+    monkeypatch.setattr(
+        tissue, "analyse", lambda *args, **kwargs: {**ANALYSED, "percentages": percentages},
+    )
+    created = api.post("/scans/scan-done/tissue",
+                       json={"left": 10, "top": 20, "right": 110, "bottom": 220})
+    assert created.status_code == 200
 
     response = api.get("/scans/scan-done/tissue")
 
     assert response.status_code == 200
     assert response.json()["percentages"]["fibrin"] == 10.0
+    assert response.json()["percentages"]["necrosis_eschar"] == necrosis
 
 
 def test_the_frame_to_draw_on_is_served_as_an_image(client):

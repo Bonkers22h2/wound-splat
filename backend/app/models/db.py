@@ -148,6 +148,7 @@ class TissueResult(Base):
     fibrin_percent = Column(Float, nullable=True)
     granulation_percent = Column(Float, nullable=True)
     callus_percent = Column(Float, nullable=True)
+    necrosis_eschar_percent = Column(Float, nullable=True)
 
     # share of the drawn box the model called wound at all; separate from the
     # percentages above, and sensitive to how tightly the box was drawn

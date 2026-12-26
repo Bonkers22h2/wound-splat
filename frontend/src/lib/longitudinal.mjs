@@ -59,7 +59,7 @@ export function comparisonCsv(patient, a, b) {
       return [label, unit, measurementValue(a, key) ?? 'Unavailable', measurementValue(b, key) ?? 'Unavailable', delta?.absolute ?? 'Unavailable', delta?.percent ?? 'Unavailable']
     }),
     ['Tissue', 'Scan A (%)', 'Scan B (%)'],
-    ...['granulation', 'fibrin', 'callus'].map(key => [key,
+    ...['granulation', 'fibrin', 'callus', 'necrosis_eschar'].map(key => [key,
       a?.tissue?.no_wound_detected ? 'No wound detected' : a?.tissue?.percentages?.[key] ?? 'Unavailable',
       b?.tissue?.no_wound_detected ? 'No wound detected' : b?.tissue?.percentages?.[key] ?? 'Unavailable']),
   ]

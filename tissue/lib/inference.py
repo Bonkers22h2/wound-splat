@@ -11,6 +11,7 @@ from PIL import Image
 from tissue.lib.data import CONFIGS, IMAGE_SIZE
 
 CLASS_NAMES = {1: "fibrin", 2: "granulation", 3: "callus"}
+EXTENDED_CLASS_NAMES = {**CLASS_NAMES, 4: "necrosis_eschar"}
 
 _config = json.loads((CONFIGS / "stats.json").read_text())
 MEAN = np.array(_config["normalization"]["mean"], dtype=np.float32)
@@ -19,7 +20,7 @@ STD = np.array(_config["normalization"]["std"], dtype=np.float32)
 # Overlay colours match the dataset's own palette file: red - Fibrin,
 # green - Granulation, blue - Callus.
 PALETTE = np.array(
-    [[0, 0, 0], [220, 40, 40], [40, 190, 60], [50, 90, 220]], dtype=np.uint8
+    [[0, 0, 0], [220, 40, 40], [40, 190, 60], [50, 90, 220], [200, 55, 180]], dtype=np.uint8
 )
 
 # Below this share of the box, the result is reported as "no wound" instead of
@@ -44,23 +45,24 @@ def crop_to_box(image, box):
     return image[top:bottom, left:right]
 
 
-def tissue_percentages(mask):
+def tissue_percentages(mask, num_classes=4):
     """Percentage of each tissue, as a share of wound pixels only.
 
     Returns None when the box holds almost no wound, so callers report "no
     wound detected" rather than dividing by a handful of pixels.
 
-    Background is excluded from the denominator, so the three values sum to
+    Background is excluded from the denominator, so the tissue values sum to
     100 and do not change when the box is drawn larger or smaller.
     """
     mask = np.asarray(mask)
+    names = EXTENDED_CLASS_NAMES if num_classes == 5 else CLASS_NAMES
     wound = mask > 0
     wound_pixels = int(wound.sum())
     if wound_pixels < MIN_WOUND_FRACTION * mask.size:
         return None
     return {
         name: 100.0 * float((mask == index).sum()) / wound_pixels
-        for index, name in CLASS_NAMES.items()
+        for index, name in names.items()
     }
 
 

@@ -6,6 +6,7 @@ const TISSUES = [
   { key: 'granulation', label: 'Granulation', colour: COLORS.granulation, note: 'Healthy healing tissue' },
   { key: 'fibrin', label: 'Fibrin', colour: COLORS.fibrin, note: 'Yellow slough' },
   { key: 'callus', label: 'Callus', colour: COLORS.callus, note: 'Thickened skin at the edge' },
+  { key: 'necrosis_eschar', label: 'Necrosis/eschar', colour: COLORS.necrosis_eschar, note: 'Model estimate' },
 ]
 
 export default function TissueBreakdown({ result }) {
@@ -29,7 +30,8 @@ export default function TissueBreakdown({ result }) {
   return (
     <div>
       {TISSUES.map(({ key, label, colour, note }) => {
-        const value = result.percentages?.[key] ?? 0
+        const value = result.percentages?.[key]
+        if (value == null) return null
         return (
           <div key={key} style={{ marginBottom: '14px' }}>
             <div style={{

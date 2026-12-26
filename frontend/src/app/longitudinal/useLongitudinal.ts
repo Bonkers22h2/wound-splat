@@ -65,6 +65,7 @@ export interface ApiAssessment {
     granulation_percent: number | null
     fibrin_percent: number | null
     callus_percent: number | null
+    necrosis_eschar_percent: number | null
     wound_fraction_percent: number | null
     no_wound_detected: boolean
     usable: boolean
