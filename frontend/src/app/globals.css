@@ -817,8 +817,24 @@ textarea.input {
   line-height: 1.55;
 }
 
-.scan-history-guide {
-  padding-inline: clamp(12px, 3vw, 20px);
+.patient-portal-tabs {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.patient-home-action {
+  margin-bottom: 16px;
+}
+
+.patient-scan-list {
+  display: grid;
+  gap: 12px;
+  padding: 12px clamp(12px, 3vw, 20px);
+  list-style: none;
+}
+
+.patient-scan-list time {
+  font-weight: 700;
 }
 
 .scan-status-guide {

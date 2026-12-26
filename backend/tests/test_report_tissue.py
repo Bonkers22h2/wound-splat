@@ -1,10 +1,12 @@
 import sys
+from datetime import datetime
+from io import BytesIO
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.services.report_service import generate_scan_report
-from generate_report import generate_report, recommendation_flowables, tissue_flowables
+from generate_report import generate_report, recommendation_flowables, tissue_flowables, write_patient_report
 
 
 def test_report_can_use_a_custom_filename(tmp_path):
@@ -47,6 +49,35 @@ def _text(flowables):
         for row in getattr(flowable, "_cellvalues", []) or []:
             parts.extend(str(cell) for cell in row)
     return " ".join(parts)
+
+
+def test_patient_summary_withholds_unreviewable_size_and_technical_details(monkeypatch):
+    stories = []
+    monkeypatch.setattr("generate_report.SimpleDocTemplate.build", lambda _, story: stories.append(story))
+    common = {
+        "patient_name": "Test & Patient",
+        "assessment_date": datetime(2026, 12, 15),
+        "measurements": {"width_cm": 1.25},
+        "scale_calibrated": True,
+    }
+    write_patient_report(BytesIO(), **common)
+    write_patient_report(BytesIO(), **common, measurement_status="boundary_review_required")
+    def text(story):
+        return " ".join(
+            item.getPlainText()
+            for element in story
+            for item in ([element] if hasattr(element, "getPlainText")
+                         else [cell for row in element._cellvalues for cell in row])
+        )
+    readable = text(stories[0])
+    assert "Your wound scan" in readable
+    assert "December 15, 2026" in readable
+    assert "1.25 cm" in readable
+    assert "care team" in readable
+    assert "unavailable" in text(stories[1])
+    assert "1.25 cm" not in text(stories[1])
+    assert "Clinical Assessment" not in readable
+    assert "Reconstruction" not in readable
 
 
 def test_recommendations_are_omitted_from_clinician_report_only():
