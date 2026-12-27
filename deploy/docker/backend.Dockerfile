@@ -26,13 +26,13 @@ WORKDIR /app/backend
 # Verify GPU package equality and remove duplicates before Docker saves the layer.
 # Each environment retains its other dependencies.
 RUN set -eu; \
-    /opt/backend/bin/python -m pip install --no-cache-dir --upgrade pip setuptools wheel ninja \
-    && /opt/backend/bin/python -m pip install --no-cache-dir \
-       torch==2.13.0+cu126 torchvision==0.28.0+cu126 --index-url https://download.pytorch.org/whl/cu126 \
-    && /opt/backend/bin/python -m pip install --no-cache-dir --no-build-isolation \
-       -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu126 \
-    && /app/tissue-venv/bin/python -m pip install --no-cache-dir --upgrade pip setuptools wheel \
-    && /app/tissue-venv/bin/python -m pip install --no-cache-dir \
+    /opt/backend/bin/python -m pip install --no-cache-dir --upgrade pip setuptools wheel ninja; \
+    /opt/backend/bin/python -m pip install --no-cache-dir \
+       torch==2.13.0+cu126 torchvision==0.28.0+cu126 --index-url https://download.pytorch.org/whl/cu126; \
+    /opt/backend/bin/python -m pip install --no-cache-dir --no-build-isolation \
+       -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu126; \
+    /app/tissue-venv/bin/python -m pip install --no-cache-dir --upgrade pip setuptools wheel; \
+    /app/tissue-venv/bin/python -m pip install --no-cache-dir \
        -r /app/tissue/requirements.txt --extra-index-url https://download.pytorch.org/whl/cu126; \
     backend=/opt/backend/lib/python3.11/site-packages; \
     tissue=/app/tissue-venv/lib/python3.11/site-packages; \
