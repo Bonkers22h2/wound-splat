@@ -9,6 +9,24 @@ The test image does **not** contain the tissue model, datasets, local database,
 or credentials. Do not upload any of those to the container registry. The model
 is transferred privately to the Pod after it starts.
 
+## Images from GitHub Actions
+
+After a push or merge to `main`, the CI workflow publishes a Linux x86-64 image
+if the backend, frontend, and Docker checks all pass. Open that CI run's summary
+to copy the `sha-<commit>` tag or the exact digest reference from
+`ghcr.io/bonkers22h2/wound-splat-runpod-test`.
+
+The existing package must be private and grant the `wound-splat` repository
+**Write** under **Package settings → Manage Actions access**. The workflow uses
+GitHub's built-in token. Runpod still uses its own read-only registry credential.
+
+To release an update, back up the existing database, apply a migration if the
+schema changed, and manually select the new image in Runpod. Keep the existing
+`/workspace` volume attached and retain the previous image reference for rollback.
+The workflow never starts or updates a Pod.
+
+The local build and publish steps below are available for manual test builds.
+
 ## 1. Build locally
 
 From the repository root in PowerShell, with Docker Desktop running:

@@ -20,16 +20,28 @@ COPY gaussian-splatting/submodules/ /app/gaussian-splatting/submodules/
 
 # Build on machines without a GPU and support common Runpod/desktop GPU families.
 ARG TORCH_CUDA_ARCH_LIST="7.5;8.0;8.6;8.9;9.0"
+ARG MAX_JOBS
 ENV TORCH_CUDA_ARCH_LIST=${TORCH_CUDA_ARCH_LIST}
 WORKDIR /app/backend
-RUN /opt/backend/bin/python -m pip install --no-cache-dir --upgrade pip setuptools wheel ninja \
+# Verify GPU package equality and remove duplicates before Docker saves the layer.
+# Each environment retains its other dependencies.
+RUN set -eu; \
+    /opt/backend/bin/python -m pip install --no-cache-dir --upgrade pip setuptools wheel ninja \
     && /opt/backend/bin/python -m pip install --no-cache-dir \
        torch==2.13.0+cu126 torchvision==0.28.0+cu126 --index-url https://download.pytorch.org/whl/cu126 \
     && /opt/backend/bin/python -m pip install --no-cache-dir --no-build-isolation \
-       -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu126
-RUN /app/tissue-venv/bin/python -m pip install --no-cache-dir --upgrade pip setuptools wheel \
+       -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu126 \
+    && /app/tissue-venv/bin/python -m pip install --no-cache-dir --upgrade pip setuptools wheel \
     && /app/tissue-venv/bin/python -m pip install --no-cache-dir \
-       -r /app/tissue/requirements.txt --extra-index-url https://download.pytorch.org/whl/cu126
+       -r /app/tissue/requirements.txt --extra-index-url https://download.pytorch.org/whl/cu126; \
+    backend=/opt/backend/lib/python3.11/site-packages; \
+    tissue=/app/tissue-venv/lib/python3.11/site-packages; \
+    for package in torch torchvision nvidia triton; do \
+      test -d "$backend/$package"; test -d "$tissue/$package"; \
+      diff -qr -x __pycache__ -x '*.pyc' "$backend/$package" "$tissue/$package"; \
+      rm -rf -- "$tissue/$package"; \
+      ln -s "$backend/$package" "$tissue/$package"; \
+    done
 
 COPY backend/app/ /app/backend/app/
 COPY backend/alembic/ /app/backend/alembic/
@@ -48,19 +60,6 @@ RUN groupadd --gid 10001 woundsplat && useradd --uid 10001 --gid 10001 --create-
     && mkdir -p /var/lib/woundsplat/db /var/lib/woundsplat/data \
        /app/gaussian-splatting/data /app/gaussian-splatting/output /app/tissue/checkpoints \
     && chown -R woundsplat:woundsplat /var/lib/woundsplat /app/gaussian-splatting/data /app/gaussian-splatting/output
-
-# The two environments deliberately retain their own dependencies. These four
-# GPU packages are pinned to the same versions, so share their files only after
-# verifying that the installed package trees match (ignoring generated caches).
-RUN set -eu; \
-    backend=/opt/backend/lib/python3.11/site-packages; \
-    tissue=/app/tissue-venv/lib/python3.11/site-packages; \
-    for package in torch torchvision nvidia triton; do \
-      test -d "$backend/$package"; test -d "$tissue/$package"; \
-      diff -qr -x __pycache__ -x '*.pyc' "$backend/$package" "$tissue/$package"; \
-      rm -rf -- "$tissue/$package"; \
-      ln -s "$backend/$package" "$tissue/$package"; \
-    done
 
 # Leave compilers, CUDA headers, and build intermediates in the build stage.
 FROM nvidia/cuda:12.6.3-runtime-ubuntu24.04 AS runtime
