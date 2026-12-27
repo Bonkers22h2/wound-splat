@@ -85,3 +85,48 @@ jobs:
           AUTH_CODE_SECRET: ci-test-secret-not-for-production-123456
       - name: Build frontend container
         run: docker build -f deploy/docker/frontend.Dockerfile -t wound-splat-frontend-ci .
+      - name: Validate the Runpod build configuration
+        run: docker buildx bake -f deploy/docker/runpod.hcl --print runpod
+
+  publish-docker:
+    name: Publish Runpod image
+    needs: [backend, frontend, docker]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Bonkers22h2/wound-splat'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Free space for the CUDA build
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
+          docker image prune --all --force
+          docker_root=$(docker info --format '{{.DockerRootDir}}')
+          df -h "$docker_root"
+      - name: Set up Docker Buildx
+        run: docker buildx create --driver docker-container --use
+      - name: Sign in to GitHub Container Registry
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Build and publish the Runpod image
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-runpod-test"
+          tag="$image:sha-$GITHUB_SHA"
+          metadata="$RUNNER_TEMP/runpod-image.json"
+          docker buildx bake -f deploy/docker/runpod.hcl \
+            --set "runpod.tags=$tag" \
+            --set "runpod.labels.org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --set "runpod.labels.org.opencontainers.image.revision=$GITHUB_SHA" \
+            --metadata-file "$metadata" --push runpod
+          digest=$(jq -er '.runpod["containerimage.digest"] | select(test("^sha256:[0-9a-f]{64}$"))' "$metadata")
+          {
+            printf '### Runpod image\n\n'
+            printf 'Tag: `%s`\n\n' "$tag"
+            printf 'Digest reference: `%s@%s`\n\n' "$image" "$digest"
+            printf 'Select the image manually in Runpod when ready to deploy.\n'
+          } >> "$GITHUB_STEP_SUMMARY"
