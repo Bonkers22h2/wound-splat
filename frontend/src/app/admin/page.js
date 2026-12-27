@@ -7,6 +7,7 @@ import Navbar from '../components/Navbar'
 import { ScanFailure } from '../components/LoadError'
 import { Icon } from '../components/Icons'
 import { extractErrorMessage, patientApi, scanApi } from '@/lib/api'
+import { startWorkspacePolling } from '@/lib/workspacePolling.mjs'
 import {
   clearSession,
   getServerSessionSnapshot,
@@ -55,10 +56,16 @@ export default function AdminPage() {
   const [newPatient, setNewPatient] = useState({ name: '', patient_code: '' })
   const [message, setMessage] = useState('')
   const [messageIsError, setMessageIsError] = useState(false)
-  const [loadError, setLoadError] = useState('')
-  const [refreshTick, setRefreshTick] = useState(0)
+  const [loadErrors, setLoadErrors] = useState({})
+  const loadError = loadErrors.status || loadErrors.patients
   const tab = ['queue', 'patients', 'register'].includes(params.get('tab')) ? params.get('tab') : 'queue'
   const setTab = value => router.push(`/admin?tab=${value}`, { scroll: false })
+  const polling = useRef(null)
+  const previousTab = useRef(tab)
+  const refreshWorkspace = () => {
+    polling.current?.refreshStatus()
+    polling.current?.refreshPatients()
+  }
   const [query, setQuery] = useState('')
   const [selectedPatient, setSelectedPatient] = useState(null)
   const [queuePage, setQueuePage] = useState(1)
@@ -85,7 +92,7 @@ export default function AdminPage() {
     try {
       const generated = await patientApi.generatePortalCode(patient.id)
       setPortalCode(generated)
-      setRefreshTick(t => t + 1)
+      polling.current?.refreshPatients()
     } catch (err) {
       if (err?.status === 401) {
         clearSession()
@@ -128,6 +135,7 @@ export default function AdminPage() {
         ? 'Unused access code revoked.'
         : 'There was no unused code to revoke. A patient session that was already opened remains active until it expires.')
       setPortalCodeCopied(false)
+      polling.current?.refreshPatients()
     } catch (err) {
       if (err?.status === 401) {
         clearSession()
@@ -168,7 +176,7 @@ export default function AdminPage() {
         setMessage(`Patient ${body?.patient_code || newPatient.patient_code.trim()} created successfully.`)
         setNewPatient({ name: '', patient_code: '' })
         setPatientPage(1)
-        setRefreshTick(t => t + 1)
+        refreshWorkspace()
       } else {
         setMessageIsError(true)
         setMessage(extractErrorMessage(body, 'Error creating patient.'))
@@ -180,36 +188,37 @@ export default function AdminPage() {
   }
 
   useEffect(() => {
-    let active = true
-    const load = async () => {
-      try {
-        const [nextSummary, nextQueue, nextPatients] = await Promise.all([
-          scanApi.adminSummary(),
-          scanApi.adminQueue(),
-          patientApi.list(),
-        ])
-        if (!active) return
+    const controller = startWorkspacePolling(window, {
+      readStatus: () => Promise.all([scanApi.adminSummary(), scanApi.adminQueue()]),
+      readPatients: patientApi.list,
+      onStatus: ([nextSummary, nextQueue]) => {
         setSummary(nextSummary)
         setQueue(Array.isArray(nextQueue) ? nextQueue : [])
-        setPatients(Array.isArray(nextPatients) ? nextPatients : [])
-        setLoadError('')
-      } catch (err) {
-        if (!active) return
+      },
+      onPatients: nextPatients => setPatients(Array.isArray(nextPatients) ? nextPatients : []),
+      onError: (source, err) => {
         if (err?.status === 401) {
           clearSession()
           router.replace('/login?reason=expired&next=/admin')
           return
         }
-        setLoadError(err?.message || 'Could not load clinical workspace data.')
-      }
-    }
-    load()
-    const interval = setInterval(load, 5000)
+        setLoadErrors(current => ({
+          ...current,
+          [source]: err ? err.message || 'Could not load clinical workspace data.' : '',
+        }))
+      },
+    })
+    polling.current = controller
     return () => {
-      active = false
-      clearInterval(interval)
+      controller.dispose()
+      polling.current = null
     }
-  }, [router, refreshTick])
+  }, [router])
+
+  useEffect(() => {
+    if (tab === 'patients' && previousTab.current !== tab) polling.current?.refreshPatients()
+    previousTab.current = tab
+  }, [tab])
 
   const processing = summary?.processing_status?.processing ?? queue.filter(s => s.status === 'processing').length
   const rendered = summary?.assessment_summary?.completed ?? queue.filter(s => s.status === 'rendered').length
@@ -353,7 +362,7 @@ export default function AdminPage() {
           {loadError && (
             <div className="dashboard-banner notice notice-error" role="alert" style={{ marginBottom: '18px' }}>
               <div><strong>Could not load workspace data</strong><span> · {loadError}</span></div>
-              <button type="button" className="btn btn-secondary" onClick={() => setRefreshTick(t => t + 1)}>Retry</button>
+              <button type="button" className="btn btn-secondary" onClick={refreshWorkspace}>Retry</button>
             </div>
           )}
 
@@ -419,7 +428,7 @@ export default function AdminPage() {
                     className="btn btn-secondary"
                     onClick={() => {
                       setQueuePage(1)
-                      setRefreshTick(t => t + 1)
+                      refreshWorkspace()
                     }}
                   >
                     <Icon name="refresh" size={14} />
@@ -566,6 +575,9 @@ export default function AdminPage() {
                     placeholder="Search name or code"
                     aria-label="Search patients by name or code"
                   />
+                  <button type="button" className="btn btn-secondary" onClick={() => polling.current?.refreshPatients()}>
+                    <Icon name="refresh" size={14} /> Refresh records
+                  </button>
                   {filteredPatients.length > 0 && (
                     <PaginationControls
                       label="Patient records"
