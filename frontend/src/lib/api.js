@@ -3,6 +3,8 @@
 // relative /api path keeps every request same-origin, so the app works both
 // locally and behind a remote proxy (e.g. a cloud GPU pod) where an absolute
 // localhost URL would resolve to the viewer's own machine, not the server.
+import { clinicianData, patientData, RECENT } from './sessionData.mjs'
+
 const API_BASE = '/api'
 
 export function extractErrorMessage(payload, fallback = 'Request failed. Please try again.') {
@@ -26,11 +28,16 @@ function apiError(message, status = 0) {
 async function requestJson(path, options = {}, { fallback, allow404 = false } = {}) {
   let res
   try {
-    res = await fetch(`${API_BASE}${path}`, { credentials: 'include', ...options })
+    res = await fetch(`${API_BASE}${path}`, { credentials: 'include', cache: 'no-store', ...options })
   } catch {
     throw apiError('Could not connect to the backend server. Check that the API is running and try again.')
   }
 
+  if (res.ok && options.method && options.method !== 'GET' &&
+      /^\/(?:patients|longitudinal|scans|patient-portal\/scans)(?:\/|$)/.test(path)) {
+    clinicianData.invalidate()
+    if (path.startsWith('/patient-portal/') || path.startsWith('/patients/')) patientData.invalidate()
+  }
   if (res.status === 204 || (allow404 && res.status === 404)) return null
 
   const payload = await res.json().catch(() => null)
@@ -57,6 +64,8 @@ const jsonPatch = (path, body) =>
     body: JSON.stringify(body),
   })
 
+const readClinical = (path, maxAge = RECENT) => clinicianData.read(path, () => requestJson(path), maxAge)
+
 export const authApi = {
   signupCode: (email) => jsonPost('/auth/signup/code', { email }),
   signup: ({ fullName, email, password, code }) =>
@@ -71,7 +80,7 @@ export const authApi = {
 }
 
 export const patientApi = {
-  list: () => requestJson('/patients'),
+  list: (maxAge = RECENT) => readClinical('/patients', maxAge),
   generatePortalCode: (patientId) =>
     requestJson(`/patients/${encodeURIComponent(patientId)}/portal-code`, { method: 'POST' }),
   revokePortalCode: (patientId) =>
@@ -84,14 +93,37 @@ export const patientApi = {
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patient),
+    }).then(response => {
+      if (response.ok) clinicianData.invalidate()
+      return response
     }),
 }
 
 export const patientPortalApi = {
-  redeem: (code) => jsonPost('/patient-portal/redeem', { code }),
-  me: () => requestJson('/patient-portal/me'),
-  logout: () => requestJson('/patient-portal/logout', { method: 'POST' }),
-  listScans: () => requestJson('/patient-portal/scans'),
+  redeem: async (code) => {
+    const result = await jsonPost('/patient-portal/redeem', { code })
+    patientData.setIdentity(null)
+    patientData.setIdentity(result.patient.id)
+    return result
+  },
+  me: async () => {
+    try {
+      const result = await requestJson('/patient-portal/me')
+      patientData.setIdentity(result.patient.id)
+      return result
+    } catch (error) {
+      patientData.setIdentity(null)
+      throw error
+    }
+  },
+  logout: async () => {
+    const result = await requestJson('/patient-portal/logout', { method: 'POST' })
+    patientData.setIdentity(null)
+    return result
+  },
+  cachedScans: () => patientData.peek('/patient-portal/scans'),
+  invalidateScans: () => patientData.invalidate('/patient-portal/scans'),
+  listScans: (maxAge = RECENT) => patientData.read('/patient-portal/scans', () => requestJson('/patient-portal/scans'), maxAge),
   scan: (scanId) => requestJson(`/patient-portal/scans/${encodeURIComponent(scanId)}`),
   measurements: (scanId) => requestJson(`/patient-portal/scans/${encodeURIComponent(scanId)}/measurements`),
   upload: (file, referenceObject, onProgress = null) => {
@@ -122,6 +154,8 @@ export const patientPortalApi = {
           payload = null
         }
         if (xhr.status >= 200 && xhr.status < 300) {
+          patientData.invalidate()
+          clinicianData.invalidate()
           resolve(payload)
           return
         }
@@ -140,12 +174,13 @@ export const patientPortalApi = {
 
 export const scanApi = {
   get: (scanId, patientPortal = false) =>
-    requestJson(`${patientPortal ? '/patient-portal' : ''}/scans/${scanId}`),
+    patientPortal ? requestJson(`/patient-portal/scans/${scanId}`) : readClinical(`/scans/${scanId}`, 5000),
   listForPatient: (patientId) => requestJson(`/scans/patient/${patientId}`),
-  adminQueue: () => requestJson('/scans/admin/queue'),
-  adminSummary: () => requestJson('/scans/admin/summary'),
-  measurements: (scanId, patientPortal = false) =>
-    requestJson(`${patientPortal ? '/patient-portal' : ''}/scans/${scanId}/measurements`),
+  adminQueue: (maxAge = 2500) => readClinical('/scans/admin/queue', maxAge),
+  adminSummary: (maxAge = 2500) => readClinical('/scans/admin/summary', maxAge),
+  measurements: (scanId, patientPortal = false, maxAge = RECENT) => patientPortal
+    ? requestJson(`/patient-portal/scans/${scanId}/measurements`)
+    : readClinical(`/scans/${scanId}/measurements`, maxAge),
 
   // referenceObject: known-size object in the video used for absolute-scale
   // calibration (e.g. 'card', 'coin:us_quarter'); omit/null when none.
@@ -170,7 +205,8 @@ export const scanApi = {
 
 export const tissueApi = {
   // The saved result for a scan, or null when it has not been analysed yet.
-  get: (scanId) => requestJson(`/scans/${scanId}/tissue`, {}, { allow404: true }),
+  get: (scanId) => clinicianData.read(`/scans/${scanId}/tissue`, () =>
+    requestJson(`/scans/${scanId}/tissue`, {}, { allow404: true })),
 
   // box is { left, top, right, bottom } in pixels of the *original* frame,
   // not of the scaled <img> shown on screen. Returns the raw Response so
@@ -181,6 +217,9 @@ export const tissueApi = {
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(box),
+    }).then(response => {
+      if (response.ok) clinicianData.invalidate()
+      return response
     }),
 }
 
@@ -206,11 +245,12 @@ export const scanUrls = {
 }
 
 export const dashboardApi = {
-  getSummary: async () => {
+  cachedSummary: () => clinicianData.peek('dashboard'),
+  getSummary: (maxAge = RECENT) => clinicianData.read('dashboard', async () => {
     const [summary, patients, queue] = await Promise.all([
-      scanApi.adminSummary(),
-      patientApi.list(),
-      scanApi.adminQueue(),
+      scanApi.adminSummary(maxAge === 0 ? 0 : undefined),
+      patientApi.list(maxAge),
+      scanApi.adminQueue(maxAge === 0 ? 0 : undefined),
     ])
     if (!summary || !Array.isArray(patients) || !Array.isArray(queue)) {
       throw apiError('Unexpected dashboard response format.')
@@ -242,7 +282,7 @@ export const dashboardApi = {
         failedAssessments: processingStatus.failed ?? 0,
       },
     }
-  },
+  }, maxAge),
 }
 
 export const longitudinalApi = {
@@ -264,8 +304,8 @@ export const longitudinalApi = {
     return { data, etag: res.headers.get('ETag') }
   },
   /** @param {string} patientId */
-  listPatientWounds: (patientId) =>
-    requestJson(`/longitudinal/patients/${patientId}/wounds`),
+  listPatientWounds: (patientId, maxAge = RECENT) =>
+    readClinical(`/longitudinal/patients/${patientId}/wounds`, maxAge),
 
   /**
    * @param {string} patientId

@@ -4,6 +4,7 @@
 
 import { authApi } from './api'
 import { notifySessionChange } from './sessionGuard.mjs'
+import { clinicianData } from './sessionData.mjs'
 
 const listeners = new Set()
 let currentSession = null
@@ -27,6 +28,7 @@ function toSession(doctor) {
 }
 
 function setSession(nextSession) {
+  clinicianData.setIdentity(nextSession?.id ?? null)
   currentSession = nextSession
   hasHydrated = true
   notify()

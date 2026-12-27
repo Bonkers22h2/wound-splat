@@ -4,6 +4,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { authApi } from '@/lib/api'
 import { acceptVerifiedSession } from '@/lib/auth'
 import { isPatientPortalRoute, shouldRedirectAuthenticatedLogin, watchSession } from '@/lib/sessionGuard.mjs'
+import { clinicianData } from '@/lib/sessionData.mjs'
 
 export default function ClinicalSessionBoundary({ children }) {
   const pathname = usePathname()
@@ -16,6 +17,7 @@ export default function ClinicalSessionBoundary({ children }) {
   useEffect(() => {
     watcher.current = watchSession(window, authApi.me, next => {
       if (next.phase === 'ready' || next.phase === 'signed-out') acceptVerifiedSession(next.doctor)
+      if (next.phase === 'error') clinicianData.setIdentity(null)
       setState(next)
     })
     return () => watcher.current.dispose()

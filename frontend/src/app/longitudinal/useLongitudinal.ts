@@ -8,6 +8,7 @@ import { loadWoundContext } from '@/lib/woundContext.mjs'
 import { clearSession } from '@/lib/auth'
 import { createSnapshotLoader } from '@/lib/reviewSnapshot.mjs'
 import { retainClinicalData } from '@/lib/sessionGuard.mjs'
+import { clinicianData } from '@/lib/sessionData.mjs'
 export interface WoundMeasurements {
   surface_area_cm2: number
   volume_cm3: number
@@ -143,6 +144,8 @@ interface ContextData {
   reviewHistory: { scans: Record<string, unknown>[]; pending: number; failed: number } | null
 }
 const EMPTY: ContextData = { patients: [], selectedPatientId: '', selectedWoundId: '', wounds: [], unassignedScans: [], assessments: [], summary: null, observations: [], reviewHistory: null }
+const REVIEW_FRESH_MS = 12_000
+type CachedReview = { data: ContextData; etag: string | null }
 
 export default function useLongitudinal() {
   const router = useRouter()
@@ -150,11 +153,14 @@ export default function useLongitudinal() {
   const query = params.toString()
   const [refreshTick, setRefreshTick] = useState(0)
   const key = query
+  const cacheKey = `longitudinal:${key}`
   const reviewLoader = useRef<ReturnType<typeof createSnapshotLoader> | null>(null)
+  const lastRefresh = useRef(0)
   const [snapshot, setSnapshot] = useState<{key: string; data: ContextData; error: string} | null>(null)
   // The key prevents a previous patient's data being rendered even before the
   // effect cleanup runs; late completions are also ignored by the active flag.
-  const current = snapshot?.key === key ? snapshot : null
+  const cached = clinicianData.peek(cacheKey) as CachedReview | undefined
+  const current = snapshot?.key === key ? snapshot : cached ? { key, data: cached.data, error: '' } : null
   const data = current?.data || EMPTY
   const handleAuthError = useCallback((err: unknown, fallback: string) => {
     void fallback
@@ -169,45 +175,53 @@ export default function useLongitudinal() {
 
   useEffect(() => {
     let active = true
-    let interval: ReturnType<typeof setInterval> | undefined
-    let loader: ReturnType<typeof createSnapshotLoader> | null = null
-    const load = async () => {
-      try {
-        const context = await loadWoundContext(new URLSearchParams(query), {
-          patients: patientApi.list, scan: scanApi.get, wounds: longitudinalApi.listPatientWounds,
+    const force = lastRefresh.current !== refreshTick
+    lastRefresh.current = refreshTick
+    let context: Omit<ContextData, 'assessments' | 'summary' | 'observations' | 'reviewHistory'> | null = null
+    const loader = createSnapshotLoader(async () => {
+      const result = await clinicianData.read(cacheKey, async (): Promise<CachedReview> => {
+        context ??= await loadWoundContext(new URLSearchParams(query), {
+          patients: () => patientApi.list(force ? 0 : undefined),
+          scan: scanApi.get,
+          wounds: (patientId: string) => longitudinalApi.listPatientWounds(patientId, force ? 0 : undefined),
         })
-        if (!active) return
-        if (!context.selectedPatientId) {
-          setSnapshot({ key, data: { ...EMPTY, ...context }, error: '' })
-          return
-        }
-        loader = createSnapshotLoader(
-          (etag: string | null) => longitudinalApi.review(context.selectedPatientId, context.selectedWoundId, etag),
-          (review: { scans: Record<string, unknown>[]; pending: number; failed: number; assessments: ApiAssessment[]; summary: WoundSummaryResponse | null; observations: ObservationRecord[] }) => {
-            if (active) setSnapshot({ key, data: { ...context, assessments: review.assessments, summary: review.summary, observations: review.observations, reviewHistory: review }, error: '' })
-          },
-          (err: Error | null) => {
-            if (!active) return
-            if (err) handleAuthError(err, 'Could not refresh wound records.')
-            setSnapshot(previous => ({ key, data: previous?.key === key ? (err ? retainClinicalData(previous.data, err) || EMPTY : previous.data) : EMPTY,
-              error: err ? `${err.message} Last loaded data may be out of date; use Retry.` : '' }))
-          },
-        )
-        reviewLoader.current = loader
-        await loader.check()
-        if (active) interval = setInterval(() => { if (!document.hidden) void loader?.check() }, 15000)
-      } catch (err) {
-        if (!active) return
+        if (!context.selectedPatientId) return { data: { ...EMPTY, ...context }, etag: null }
+        const previous = clinicianData.peek(cacheKey) as CachedReview | undefined
+        const response = await longitudinalApi.review(context.selectedPatientId, context.selectedWoundId, previous?.etag)
+        if (response.notModified && previous) return previous
+        const review = response.data
+        return { data: { ...context, assessments: review.assessments, summary: review.summary,
+          observations: review.observations, reviewHistory: review }, etag: response.etag ?? null }
+      }, REVIEW_FRESH_MS) as CachedReview
+      return { data: result.data, etag: null }
+    }, (next: ContextData) => {
+      if (active) setSnapshot({ key, data: next, error: '' })
+    }, (err: Error | null) => {
+      if (active && err) {
         handleAuthError(err, 'Could not load wound records.')
-        setSnapshot(previous => ({ key, data: previous?.key === key ? retainClinicalData(previous.data, err) || EMPTY : EMPTY, error: (err as Error).message || 'Could not load wound records.' }))
+        setSnapshot(previous => ({
+          key,
+          data: retainClinicalData(previous?.key === key ? previous.data : (clinicianData.peek(cacheKey) as CachedReview | undefined)?.data, err) || EMPTY,
+          error: err.message || 'Could not load wound records.',
+        }))
       }
-    }
-    load()
-    return () => { active = false; clearInterval(interval); loader?.dispose(); reviewLoader.current = null }
-  }, [key, query, handleAuthError, refreshTick])
+    })
+    reviewLoader.current = loader
+    void loader.check()
+    const interval = setInterval(() => {
+      if (!document.hidden && context?.selectedPatientId !== '') void loader.check()
+    }, 15_000)
+    return () => { active = false; clearInterval(interval); loader.dispose(); reviewLoader.current = null }
+  }, [key, query, cacheKey, handleAuthError, refreshTick])
 
-  const refresh = useCallback(() => setRefreshTick(t => t + 1), [])
-  const refreshResults = useCallback(() => { void reviewLoader.current?.refresh() }, [])
+  const refresh = useCallback(() => {
+    clinicianData.invalidate(cacheKey)
+    setRefreshTick(t => t + 1)
+  }, [cacheKey])
+  const refreshResults = useCallback(() => {
+    clinicianData.invalidate(cacheKey)
+    void reviewLoader.current?.refresh()
+  }, [cacheKey])
   const selectPatient = (patient: string) => router.replace('/longitudinal?' + new URLSearchParams({ patient }))
   const selectWound = (wound: string) => router.replace('/longitudinal?' + new URLSearchParams({ patient: data.selectedPatientId, wound: wound || 'unassigned' }))
   const createWound = async (label: string, anatomicalLocation: string) => {

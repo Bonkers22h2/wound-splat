@@ -1,6 +1,6 @@
 'use client'
 import ScanStatus from '../components/ScanStatus'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import Navbar from '../components/Navbar'
@@ -81,16 +81,19 @@ export default function DashboardPage() {
     getServerSessionSnapshot
   )
 
-  const [summary, setSummary] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const [summary, setSummary] = useState(() => dashboardApi.cachedSummary() ?? null)
+  const [loading, setLoading] = useState(() => !dashboardApi.cachedSummary())
   const [error, setError] = useState('')
   const [refreshTick, setRefreshTick] = useState(0)
+  const lastRefresh = useRef(0)
   const [assessmentPage, setAssessmentPage] = useState(1)
   const [patientPage, setPatientPage] = useState(1)
 
   useEffect(() => {
     let active = true
-    dashboardApi.getSummary()
+    const force = lastRefresh.current !== refreshTick
+    lastRefresh.current = refreshTick
+    dashboardApi.getSummary(force ? 0 : undefined)
       .then((data) => {
         if (!active) return
         setSummary(data)
@@ -103,6 +106,7 @@ export default function DashboardPage() {
           router.replace('/login?reason=expired&next=/dashboard')
           return
         }
+        if ([403, 404].includes(err?.status)) setSummary(null)
         setError(err?.message || 'Could not load dashboard metrics from the backend.')
       })
       .finally(() => {

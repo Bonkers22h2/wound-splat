@@ -14,6 +14,7 @@ import { standaloneHref } from '@/lib/scanNavigation.mjs'
 
 const NO_REFERENCE = 'none'
 const SCANS_PER_PAGE = 3
+const IDLE_HISTORY_MS = 60_000
 const REFERENCE_OPTIONS = [
   { value: NO_REFERENCE, label: 'No coin or card in my video' },
   { value: 'card', label: 'Bank / ID card' },
@@ -37,6 +38,7 @@ export default function PatientPage() {
   const [patientCode, setPatientCode] = useState('')
   const [patientName, setPatientName] = useState('')
   const [scans, setScans] = useState([])
+  const [historyLoading, setHistoryLoading] = useState(true)
   const [historyError, setHistoryError] = useState('')
   const [openRetry, setOpenRetry] = useState(0)
   const historyLoader = useRef(null)
@@ -60,12 +62,13 @@ export default function PatientPage() {
     const loadSession = async () => {
       try {
         const { patient: found } = await patientPortalApi.me()
-        const history = await patientPortalApi.listScans()
         if (!active) return
         setPatientId(found.id)
         setPatientCode(found.patient_code)
         setPatientName(found.name)
-        setScans(history)
+        const cached = patientPortalApi.cachedScans()
+        setScans(cached ?? [])
+        setHistoryLoading(cached === undefined)
         setStep('portal')
       } catch (err) {
         if (!active) return
@@ -91,6 +94,7 @@ export default function PatientPage() {
       setPatientCode(found.patient_code)
       setPatientName(found.name)
       setScans([])
+      setHistoryLoading(true)
       setMessage('')
       setMessageIsError(false)
       setLogoutError('')
@@ -98,11 +102,6 @@ export default function PatientPage() {
       setHistoryError('')
       setStep('portal')
       router.replace('/patient?tab=overview')
-      try {
-        setScans(await patientPortalApi.listScans())
-      } catch (err) {
-        setHistoryError(err?.message || 'Could not load your scan history.')
-      }
     } catch (err) {
       setMessageIsError(true)
       setMessage(err.message || 'Could not connect to the server.')
@@ -127,7 +126,10 @@ export default function PatientPage() {
     }
   }
 
-  const loadScans = () => historyLoader.current?.refresh()
+  const loadScans = () => {
+    patientPortalApi.invalidateScans()
+    return historyLoader.current?.refresh()
+  }
 
   const handleFileChange = (event) => {
     setSelectedFile(event.target.files[0] || null)
@@ -169,17 +171,38 @@ export default function PatientPage() {
 
   useEffect(() => {
     if (step !== 'portal' || !patientId) return
+    let latest = patientPortalApi.cachedScans() ?? []
     const loader = createSnapshotLoader(
-      async () => ({ data: await patientPortalApi.listScans(), etag: null }),
-      setScans,
+      async () => {
+        const hasActiveScan = latest.some(scan => ['queued', 'processing'].includes(scan.status))
+        return { data: await patientPortalApi.listScans(hasActiveScan ? 2500 : IDLE_HISTORY_MS), etag: null }
+      },
+      data => {
+        latest = data
+        setScans(data)
+      },
       err => {
+        setHistoryLoading(false)
         setHistoryError(err?.message || '')
         if (err) setScans(current => retainClinicalData(current, err) || [])
+        if (err?.status === 401) {
+          patientPortalApi.invalidateScans()
+          setPatientId('')
+          setStep('login')
+        }
       },
     )
+    const checkVisible = () => { if (!document.hidden) void loader.check() }
     historyLoader.current = loader
-    const interval = setInterval(() => { if (!document.hidden) void loader.check() }, 10000)
-    return () => { clearInterval(interval); loader.dispose(); historyLoader.current = null }
+    checkVisible()
+    const interval = setInterval(checkVisible, 10_000)
+    document.addEventListener('visibilitychange', checkVisible)
+    return () => {
+      clearInterval(interval)
+      document.removeEventListener('visibilitychange', checkVisible)
+      loader.dispose()
+      historyLoader.current = null
+    }
   }, [step, patientId])
 
   if (step === 'loading' || step === 'error') return <main className="page"><div className="page-container">
@@ -308,6 +331,7 @@ export default function PatientPage() {
           </div>
 
           <LoadError error={historyError} stale={scans.length > 0} onRetry={loadScans} />
+          {historyLoading && (tab === 'overview' || tab === 'history') && <p role="status">Loading scan history…</p>}
           {logoutError && <div className="notice notice-error" role="alert" style={{ marginBottom: '16px' }}>{logoutError}</div>}
           <div className="tabs patient-portal-tabs" role="tablist" aria-label="Patient portal sections" style={{ marginBottom: '18px' }}>
             {[

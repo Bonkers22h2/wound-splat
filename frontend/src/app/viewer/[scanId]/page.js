@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
 import Image from 'next/image'
+import Link from 'next/link'
 import Navbar from '../../components/Navbar'
 import { scanApi } from '@/lib/api'
 import useWoundViewer from './useWoundViewer'
@@ -10,6 +11,7 @@ import ViewerSidebar from './ViewerSidebar'
 import { returnDestination } from '@/lib/scanNavigation.mjs'
 import { createSnapshotLoader } from '@/lib/reviewSnapshot.mjs'
 import { retainClinicalData } from '@/lib/sessionGuard.mjs'
+import { clinicianData } from '@/lib/sessionData.mjs'
 
 export default function ViewerPage() {
   const { scanId } = useParams()
@@ -55,9 +57,9 @@ function ScanViewer({ scanId, returnTo }) {
       {!patientPortal && <Navbar />}
       <div className="viewer-shell">
         <div className="viewer-mobile-bar">
-          <a href={back.href} className="btn btn-secondary">
+          <Link href={back.href} className="btn btn-secondary">
             ← {back.label}
-          </a>
+          </Link>
           <button
             type="button"
             className="btn btn-primary"
@@ -104,7 +106,11 @@ function ScanViewer({ scanId, returnTo }) {
           measurements={measurements}
           measurementError={measurementError}
           measurementsLoading={measurementsLoading}
-          onRetryMeasurements={() => { setMeasurementsLoading(true); void measurementLoader.current?.refresh() }}
+          onRetryMeasurements={() => {
+            if (!patientPortal) clinicianData.invalidate(`/scans/${scanId}/measurements`)
+            setMeasurementsLoading(true)
+            void measurementLoader.current?.refresh()
+          }}
           splatView={splatView}
           splatLoading={splatLoading}
           onToggleSplat={toggleSplat}
