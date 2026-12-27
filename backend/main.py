@@ -29,7 +29,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-from app.routes import auth, longitudinal, scans, patients, patient_portal, reports, tissue
+from app.routes import auth, longitudinal, scans, patients, patient_portal, reports, tissue, wagner
 app.include_router(
     patients.router,
     prefix="/patients",
@@ -57,6 +57,8 @@ app.include_router(
     tags=["tissue"],
     dependencies=[Depends(auth.get_current_doctor)],
 )
+
+app.include_router(wagner.router, prefix="/scans", tags=["wagner"])
 
 app.include_router(
     longitudinal.router,

@@ -31,6 +31,10 @@
 !tissue/configs
 !tissue/configs/stats.json
 !tissue/requirements.txt
+!wagner
+!wagner/__init__.py
+!wagner/inference.py
+!wagner/model.py
 !frontend
 !frontend/src
 !frontend/src/**

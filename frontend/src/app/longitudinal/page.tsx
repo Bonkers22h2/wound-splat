@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import Navbar from '../components/Navbar'
 import { Icon } from '../components/Icons'
+import WagnerAssessment from '../components/WagnerAssessment'
 import { scanUrls } from '@/lib/api'
 import { assessmentDate, formatMeasurement, measurementValue } from '@/lib/longitudinal.mjs'
 import { standaloneHref } from '@/lib/scanNavigation.mjs'
@@ -402,6 +403,9 @@ function LongitudinalContent() {
                     <Link className="btn btn-secondary" href={standaloneHref('tissue', selectedScan.scan_id, returnTo)}>Tissue composition</Link>
                     <a className="btn btn-secondary" href={scanUrls.reportPdf(selectedScan.scan_id)}>Scan report</a>
                   </div> : <span>Detailed results are available after scan processing completes.</span>}
+                  {selectedScan.status === 'rendered' && (
+                    <WagnerAssessment key={selectedScan.scan_id} scanId={selectedScan.scan_id} />
+                  )}
                 </div>}
               </section>
 

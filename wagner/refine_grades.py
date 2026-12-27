@@ -8,37 +8,16 @@ import time
 import numpy as np
 from PIL import Image, ImageOps
 import torch
-from torch import nn
 from torch.nn.functional import adaptive_avg_pool2d, cross_entropy
 
 from tissue.lib.data import IMAGE_SIZE
-from tissue.lib.inference import MIN_WOUND_FRACTION
 from tissue.segment_image import load_model
 
 from .compare_features import archived_folds
 from .data import load_manifest, sha256, write_json
+from .inference import build_head, wound_region
 from .model import build_model, image_transform
 from .train import default_config, score_predictions, seed_everything
-
-
-def wound_region(image, mask):
-    """Use the detected region with surrounding skin. Keep the full image as fallback."""
-    y, x = np.nonzero(mask)
-    if len(x) < MIN_WOUND_FRACTION * mask.size:
-        return image
-    left, right = np.quantile(x, (0.05, 0.95))
-    top, bottom = np.quantile(y, (0.05, 0.95))
-    side = max(1, right - left, bottom - top) * 1.5
-    center_x, center_y = (left + right) / 2, (top + bottom) / 2
-    width, height = image.size
-    mask_height, mask_width = mask.shape
-    box = (
-        max(0, int((center_x - side / 2) * width / mask_width)),
-        max(0, int((center_y - side / 2) * height / mask_height)),
-        min(width, int(np.ceil((center_x + side / 2 + 1) * width / mask_width))),
-        min(height, int(np.ceil((center_y + side / 2 + 1) * height / mask_height))),
-    )
-    return image.crop(box)
 
 
 @torch.inference_mode()
@@ -89,8 +68,7 @@ def fit(features, labels, records, train, test, seed, pair_weight):
     scale = np.where(scale > 1e-6, scale, 1.0)
     x = torch.from_numpy((features - mean) / scale)
     y = torch.from_numpy(labels)
-    model = nn.Sequential(nn.Dropout(0.25), nn.Linear(features.shape[1], 128),
-                          nn.GELU(), nn.Dropout(0.35), nn.Linear(128, 4))
+    model = build_head(features.shape[1])
     optimizer = torch.optim.AdamW(model.parameters(), lr=0.0005, weight_decay=0.02)
     history = []
     for _ in range(25):

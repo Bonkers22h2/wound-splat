@@ -223,6 +223,12 @@ export const tissueApi = {
     }),
 }
 
+export const wagnerApi = {
+  get: (scanId) => readClinical(`/scans/${encodeURIComponent(scanId)}/wagner`),
+  estimate: (scanId) => jsonPost(`/scans/${encodeURIComponent(scanId)}/wagner`, {}),
+  review: (scanId, grade) => jsonPatch(`/scans/${encodeURIComponent(scanId)}/wagner`, { grade }),
+}
+
 // URL builders for assets referenced outside fetch (three.js loaders,
 // <img> tags, and download links).
 export const scanUrls = {

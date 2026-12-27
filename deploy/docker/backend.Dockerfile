@@ -54,6 +54,7 @@ COPY gaussian-splatting/utils/ /app/gaussian-splatting/utils/
 COPY tissue/*.py /app/tissue/
 COPY tissue/lib/ /app/tissue/lib/
 COPY tissue/configs/stats.json /app/tissue/configs/stats.json
+COPY wagner/__init__.py wagner/inference.py wagner/model.py /app/wagner/
 COPY deploy/docker/backend_start.py /app/backend_start.py
 
 RUN groupadd --gid 10001 woundsplat && useradd --uid 10001 --gid 10001 --create-home woundsplat \
@@ -80,6 +81,7 @@ COPY --from=build /app/gaussian-splatting/gaussian_renderer/ /app/gaussian-splat
 COPY --from=build /app/gaussian-splatting/scene/ /app/gaussian-splatting/scene/
 COPY --from=build /app/gaussian-splatting/utils/ /app/gaussian-splatting/utils/
 COPY --from=build /app/tissue/ /app/tissue/
+COPY --from=build /app/wagner/ /app/wagner/
 COPY --from=build /app/backend_start.py /app/backend_start.py
 
 RUN groupadd --gid 10001 woundsplat && useradd --uid 10001 --gid 10001 --create-home woundsplat \
