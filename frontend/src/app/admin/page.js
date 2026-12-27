@@ -1,6 +1,7 @@
 'use client'
 import ScanStatus from '../components/ScanStatus'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { clinicianData } from '@/lib/sessionData.mjs'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Navbar from '../components/Navbar'
@@ -50,9 +51,9 @@ export default function AdminPage() {
     getServerSessionSnapshot
   )
 
-  const [queue, setQueue] = useState([])
-  const [patients, setPatients] = useState([])
-  const [summary, setSummary] = useState(null)
+  const [queue, setQueue] = useState(() => clinicianData.peek('/scans/admin/queue') ?? [])
+  const [patients, setPatients] = useState(() => clinicianData.peek('/patients') ?? [])
+  const [summary, setSummary] = useState(() => clinicianData.peek('/scans/admin/summary') ?? null)
   const [newPatient, setNewPatient] = useState({ name: '', patient_code: '' })
   const [message, setMessage] = useState('')
   const [messageIsError, setMessageIsError] = useState(false)
@@ -63,6 +64,8 @@ export default function AdminPage() {
   const polling = useRef(null)
   const previousTab = useRef(tab)
   const refreshWorkspace = () => {
+    clinicianData.invalidate('/scans/admin/')
+    clinicianData.invalidate('/patients')
     polling.current?.refreshStatus()
     polling.current?.refreshPatients()
   }
@@ -189,7 +192,11 @@ export default function AdminPage() {
 
   useEffect(() => {
     const controller = startWorkspacePolling(window, {
-      readStatus: () => Promise.all([scanApi.adminSummary(), scanApi.adminQueue()]),
+      readStatus: () => {
+        const status = clinicianData.peek('/scans/admin/summary')?.processing_status
+        const idle = status && status.queued === 0 && status.processing === 0
+        return Promise.all([scanApi.adminSummary(idle ? 20_000 : undefined), scanApi.adminQueue(idle ? 20_000 : undefined)])
+      },
       readPatients: patientApi.list,
       onStatus: ([nextSummary, nextQueue]) => {
         setSummary(nextSummary)
@@ -201,6 +208,10 @@ export default function AdminPage() {
           clearSession()
           router.replace('/login?reason=expired&next=/admin')
           return
+        }
+        if ([403, 404].includes(err?.status)) {
+          if (source === 'patients') setPatients([])
+          else { setSummary(null); setQueue([]) }
         }
         setLoadErrors(current => ({
           ...current,
