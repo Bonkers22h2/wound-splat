@@ -6,6 +6,8 @@ the experiment. The outputs are research predictions for clinician review. They
 do not establish infection, bone involvement, or a clinical Wagner grade.
 
 See [the completed comparison](RESULTS.md) for the scores and interpretation.
+See [the Grade 2 and 3 follow-up](GRADE_2_3.md) for the clinical references
+and the wound-region experiment.
 
 ## Inputs and evaluation
 
