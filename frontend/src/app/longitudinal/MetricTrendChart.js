@@ -34,7 +34,7 @@ function MetricTrendChart({ scans, metric, onSelectScan, selectedScanId }) {
       <svg viewBox="0 0 420 190" role="img" aria-label={`${label} (${unit}) by assessment date`}>
         {[0, .5, 1].map(fraction => <g key={fraction}>
           <line x1="52" x2="370" y1={136 - fraction * 112} y2={136 - fraction * 112} stroke="#E2E8F0" />
-          <text x="44" y={140 - fraction * 112} textAnchor="end" fontSize="12" fill="#64748B">
+          <text x="44" y={140 - fraction * 112} textAnchor="end" fontSize="16" fill="#475569">
             {Number((plot.maximum * fraction).toPrecision(3))}
           </text>
         </g>)}
@@ -64,8 +64,8 @@ function MetricTrendChart({ scans, metric, onSelectScan, selectedScanId }) {
             <title>{`${dateLabel(point.date)}: ${formatMeasurement(measurementValue(scans[index], metric), unit)} · Select for scan details`}</title>
           </circle>
         </g>)}
-        {plot.first !== null && <text x="52" y="168" textAnchor="start" fontSize="12" fill="#64748B">{dateLabel(plot.first)}</text>}
-        {plot.last !== null && plot.last !== plot.first && <text x="370" y="168" textAnchor="end" fontSize="12" fill="#64748B">{dateLabel(plot.last)}</text>}
+        {plot.first !== null && <text x="52" y="168" textAnchor="start" fontSize="16" fill="#475569">{dateLabel(plot.first)}</text>}
+        {plot.last !== null && plot.last !== plot.first && <text x="370" y="168" textAnchor="end" fontSize="16" fill="#475569">{dateLabel(plot.last)}</text>}
       </svg>
       <div className="trend-selected-readout" aria-live="polite">
         {selectedScan ? (

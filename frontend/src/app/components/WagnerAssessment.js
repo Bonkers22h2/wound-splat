@@ -70,31 +70,28 @@ export default function WagnerAssessment({ scanId }) {
       {notice && <p role="status" className="helper">{notice}</p>}
       {assessment ? (
         <>
-          <div className={styles.results}>
-            <div><span>Photo-based estimate</span>
-              <strong>{estimated == null ? (assessment.estimate_model ? 'No estimate available' : 'Not generated') : `Grade ${estimated}`}</strong>
+          <dl className={styles.results}>
+            <div className={styles.recorded}>
+              <dt>Clinician-recorded grade</dt>
+              <dd>{recorded == null ? 'Not assessed' : `Grade ${recorded}`}</dd>
+            </div>
+            <div>
+              <dt>Photo-based estimate</dt>
+              <dd>{estimated == null ? (assessment.estimate_model ? 'No estimate available' : 'Not generated') : `Grade ${estimated}`}</dd>
             </div>
             {assessment.estimate_model && (
               <div>
-                <span>Model-detected necrosis/eschar</span>
-                <strong>{necrosis == null ? 'Unavailable' : necrosis === 0 ? 'Not detected'
-                  : `Detected (${necrosis < 0.1 ? '<0.1' : necrosis.toFixed(1)}% of estimated wound area)`}</strong>
+                <dt>Model-detected necrosis/eschar</dt>
+                <dd>{necrosis == null ? 'Unavailable' : necrosis === 0 ? 'Not detected'
+                  : `Detected (${necrosis < 0.1 ? '<0.1' : necrosis.toFixed(1)}% of estimated wound area)`}</dd>
               </div>
             )}
-            <div><span>Clinician-recorded grade</span>
-              <strong>{recorded == null ? 'Not assessed' : `Grade ${recorded}`}</strong>
-            </div>
-          </div>
-          <p className="helper">The experimental model estimates Grades 1–4. A necrosis/eschar finding does not confirm gangrene. Use your clinical findings to select the recorded grade.</p>
+          </dl>
+          <p className={styles.guidance}>The clinician chooses the final grade. The photo estimate is experimental.</p>
           <div className={styles.actions}>
-            {assessment.can_estimate ? (
-              <button className="btn btn-secondary" type="button" onClick={() => update('estimate')} disabled={Boolean(busy)}>
-                {busy === 'estimate' ? 'Estimating…' : assessment.estimate_model ? 'Regenerate estimate' : 'Generate estimate'}
-              </button>
-            ) : <p className="helper">Photo estimates are unavailable on this server.</p>}
             <form onSubmit={event => { event.preventDefault(); update('review') }} className={styles.form}>
               <label>
-                <span>Clinician grade</span>
+                <span>Set clinician grade</span>
                 <select className="select" value={selected} onChange={event => setSelected(event.target.value)} disabled={Boolean(busy)}>
                   <option value="">Not assessed</option>
                   {OPTIONS.map((description, grade) => (
@@ -106,7 +103,16 @@ export default function WagnerAssessment({ scanId }) {
                 {busy === 'review' ? 'Saving…' : 'Save grade'}
               </button>
             </form>
+            {assessment.can_estimate ? (
+              <button className="btn btn-secondary" type="button" onClick={() => update('estimate')} disabled={Boolean(busy)}>
+                {busy === 'estimate' ? 'Estimating…' : assessment.estimate_model ? 'Regenerate estimate' : 'Generate estimate'}
+              </button>
+            ) : <p className={styles.guidance}>Photo estimates are unavailable on this server.</p>}
           </div>
+          <details className={styles.modelNotes}>
+            <summary>About the photo estimate</summary>
+            <p>The model estimates grades 1–4. A necrosis/eschar finding alone does not confirm gangrene.</p>
+          </details>
         </>
       ) : error ? (
         <button className="btn btn-secondary" type="button" onClick={() => { setError(''); setRetry(value => value + 1) }}>Retry</button>

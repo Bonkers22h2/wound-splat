@@ -359,7 +359,7 @@ function LongitudinalContent() {
               </section>
 
               <section className="overview-section scan-history" aria-label="Scan history">
-                <div className="section-heading"><div><h2>Scan history</h2><p>{assessments.length} scans · newest first</p></div></div>
+                <div className="section-heading"><div><h2>Scan history</h2><p>{assessments.length} {assessments.length === 1 ? 'scan' : 'scans, newest first'}</p></div></div>
                 {assessments.length === 0 ? <p className="empty">No scans are linked to this wound yet.</p> :
                   <ol>{[...assessments].reverse().map(assessment => {
                     const current = assessment.status === 'rendered'
@@ -373,40 +373,57 @@ function LongitudinalContent() {
                     const change = current !== null && previous !== undefined && previous !== null && previous !== 0
                       ? ((current - previous) / previous) * 100
                       : null
+                    const isSelected = selectedScan?.scan_id === assessment.scan_id
+                    const isComplete = assessment.status === 'rendered'
+                    const detailId = `scan-details-${assessment.scan_id}`
+                    const measurements = scanMeasurements(assessment)
                     return <li key={assessment.scan_id}>
-                      <button type="button" className="history-main" onClick={() => setDetailScanId(assessment.scan_id)}>
-                        <strong>Scan {assessment.visit_number}</strong>
-                        <span>{formatShortDate(assessment.assessment_date)}</span>
-                      </button>
-                      <span className="history-measurement">{formatMeasurement(current, 'cm³')}</span>
-                      <span className="history-change">{change === null ? 'Change unavailable' : `${change > 0 ? '+' : ''}${change.toFixed(1)}% vs previous valid scan`}</span>
-                      <span className={`history-status ${assessment.status === 'rendered' ? 'complete' : ''}`}>
-                        {assessment.status === 'rendered' ? 'Completed' : assessment.status}
-                        {' · '}{assessment.scale_calibrated ? 'Calibrated' : 'Uncalibrated'}
-                      </span>
-                      <button type="button" className="history-detail" onClick={() => setDetailScanId(assessment.scan_id)}>Details</button>
-                      <button type="button" className="history-unassign" disabled={busy}
-                        onClick={() => unassignScan(assessment.scan_id, `Scan ${assessment.visit_number}`)}>
-                        Unassign
-                      </button>
+                      <div className="history-row">
+                        <div className="history-scan">
+                          <strong>Scan {assessment.visit_number}</strong>
+                          <span>{formatShortDate(assessment.assessment_date)}</span>
+                        </div>
+                        <div className="history-volume">
+                          <strong>{current === null ? 'Volume unavailable' : formatMeasurement(current, 'cm³')}</strong>
+                          {change !== null && <span>{change > 0 ? '+' : ''}{change.toFixed(1)}% vs previous valid scan</span>}
+                        </div>
+                        <div className="history-status">
+                          <span>{isComplete ? 'Completed' : assessment.status}</span>
+                          {isComplete && <span>{assessment.scale_calibrated ? 'Calibrated' : 'Uncalibrated'}</span>}
+                        </div>
+                        <button type="button" className="btn btn-secondary history-detail"
+                          aria-label={`${isSelected ? 'Hide' : 'Show'} details for scan ${assessment.visit_number}`}
+                          aria-expanded={isSelected} aria-controls={detailId}
+                          onClick={() => setDetailScanId(isSelected ? '' : assessment.scan_id)}>
+                          {isSelected ? 'Hide details' : 'Show details'}
+                        </button>
+                      </div>
+                      <div id={detailId} hidden={!isSelected}>
+                        {isSelected && <div className="scan-detail-panel">
+                          {isComplete ? <>
+                            <h3 className="scan-detail-heading">Measurements</h3>
+                            {assessment.calibration_status !== 'calibrated' &&
+                              <p className="helper">Physical measurements require a calibrated scan.</p>}
+                            <dl className="scan-detail-metrics">
+                              <div><dt>Volume</dt><dd>{formatMeasurement(measurementValue(measurements, 'volume_cm3'), 'cm³')}</dd></div>
+                              <div><dt>Surface area</dt><dd>{formatMeasurement(measurementValue(measurements, 'surface_area_cm2'), 'cm²')}</dd></div>
+                              <div><dt>Maximum depth</dt><dd>{formatMeasurement(measurementValue(measurements, 'max_depth_mm'), 'mm')}</dd></div>
+                            </dl>
+                            <div className="scan-detail-actions">
+                              <Link className="btn btn-secondary" href={standaloneHref('viewer', assessment.scan_id, returnTo)}>Open 3D scan</Link>
+                              <Link className="btn btn-secondary" href={standaloneHref('tissue', assessment.scan_id, returnTo)}>Tissue composition</Link>
+                              <a className="btn btn-secondary" href={scanUrls.reportPdf(assessment.scan_id)}>Scan report</a>
+                            </div>
+                            <WagnerAssessment scanId={assessment.scan_id} />
+                          </> : <p className="helper">Detailed results are available after scan processing completes.</p>}
+                          <button type="button" className="text-button history-unassign" disabled={busy}
+                            onClick={() => unassignScan(assessment.scan_id, `Scan ${assessment.visit_number}`)}>
+                            Unassign scan
+                          </button>
+                        </div>}
+                      </div>
                     </li>
                   })}</ol>}
-                {selectedScan && <div className="scan-detail-panel" aria-live="polite">
-                  <div><strong>Scan {selectedScan.visit_number} · {formatShortDate(selectedScan.assessment_date)}</strong>
-                    <span>{selectedScan.calibration_status === 'calibrated' ? 'Calibrated' : 'Physical measurements unavailable — uncalibrated'}</span>
-                  </div>
-                  <p>Volume {formatMeasurement(measurementValue(scanMeasurements(selectedScan), 'volume_cm3'), 'cm³')}
-                    {' · '}Surface area {formatMeasurement(measurementValue(scanMeasurements(selectedScan), 'surface_area_cm2'), 'cm²')}
-                    {' · '}Maximum depth {formatMeasurement(measurementValue(scanMeasurements(selectedScan), 'max_depth_mm'), 'mm')}</p>
-                  {selectedScan.status === 'rendered' ? <div className="scan-detail-actions">
-                    <Link className="btn btn-secondary" href={standaloneHref('viewer', selectedScan.scan_id, returnTo)}>Open 3D scan</Link>
-                    <Link className="btn btn-secondary" href={standaloneHref('tissue', selectedScan.scan_id, returnTo)}>Tissue composition</Link>
-                    <a className="btn btn-secondary" href={scanUrls.reportPdf(selectedScan.scan_id)}>Scan report</a>
-                  </div> : <span>Detailed results are available after scan processing completes.</span>}
-                  {selectedScan.status === 'rendered' && (
-                    <WagnerAssessment key={selectedScan.scan_id} scanId={selectedScan.scan_id} />
-                  )}
-                </div>}
               </section>
 
               <section className="overview-section observation-section" aria-label="Clinical observations">

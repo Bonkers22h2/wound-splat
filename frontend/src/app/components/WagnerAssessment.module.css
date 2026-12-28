@@ -1,23 +1,46 @@
 .panel {
   display: grid;
-  gap: 12px;
+  gap: 14px;
   width: 100%;
-  margin-block: 12px;
   padding: 16px;
   border: 1px solid var(--border, #d9e2ec);
   border-radius: 12px;
+  background: #fff;
+  line-height: 1.5;
 }
 
 .panel h3, .panel p { margin: 0; }
-.results, .actions, .form {
+.panel h3 { font-size: 1.125rem; font-weight: 700; }
+.results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.results div {
+  padding: 10px 12px;
+  background: #f5f8fa;
+  border-radius: 8px;
+}
+.results .recorded { background: #eaf5f1; }
+.results dt, .guidance, .modelNotes { color: #475569; font-size: .9375rem; }
+.results dd { margin: 2px 0 0; font-size: 1rem; font-weight: 700; }
+.actions, .form {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: 12px 20px;
+  gap: 10px;
 }
-.results div, .form label { display: grid; gap: 4px; }
-.results span, .form label span { font-size: .875rem; }
-.form { flex: 1 1 260px; }
+.form label { display: grid; gap: 4px; font-size: .9375rem; font-weight: 600; }
+.form { flex: 1 1 340px; min-width: 0; }
 .form label { flex: 1 1 210px; min-width: 0; }
-.form select { width: 100%; }
-.actions button { min-height: 44px; }
+.form select { width: 100%; font-weight: 400; }
+.actions .form select, .actions button { min-height: 44px; font-size: .9375rem; }
+.modelNotes summary { width: fit-content; cursor: pointer; font-weight: 600; color: #0f615a; }
+.modelNotes p { margin-top: 5px; max-width: 65ch; }
+
+@media (max-width: 600px) {
+  .panel { padding: 12px; }
+  .form label { flex-basis: 100%; }
+  .actions .form select { font-size: 1rem; }
+}
