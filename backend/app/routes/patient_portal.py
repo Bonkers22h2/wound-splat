@@ -387,6 +387,7 @@ def get_patient_report(
         pdf, patient_name=patient.name, assessment_date=scan.assessed_at or scan.created_at,
         measurements=measurements, scale_calibrated=scan.scale_cm_per_unit is not None,
         measurement_status=saved_measurement_metadata(scan.output_path).get("measurement_status"),
+        wagner_grade=scan.wagner_reviewed_grade,
     )
     return Response(
         pdf.getvalue(),

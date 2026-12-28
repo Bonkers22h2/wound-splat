@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import Navbar from '../../components/Navbar'
+import WagnerAssessment from '../../components/WagnerAssessment'
 import { tissueApi, scanUrls } from '@/lib/api'
 import BoxSelector from './BoxSelector'
 import TissueBreakdown from './TissueBreakdown'
@@ -128,6 +129,7 @@ export default function TissueSelection({ scanId, embedded = false, onResult, re
             )}
           </section>
         </div>
+        {!embedded && <WagnerAssessment key={scanId} scanId={scanId} />}
       </div>
     </section>
   </>

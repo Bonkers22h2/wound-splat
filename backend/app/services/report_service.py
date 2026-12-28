@@ -1,6 +1,7 @@
 """Lets the pipeline call the standalone generate_report.py script."""
 import os
 import sys
+from io import BytesIO
 
 from app.paths import BACKEND_DIR
 
@@ -49,8 +50,25 @@ def rebuild_report_with_tissue(scan, tissue_result) -> bool:
     """
     if not scan.output_path:
         return False
+    return generate_scan_report(**scan_report_inputs(scan, tissue_result))
+
+
+def current_clinician_report(scan):
+    """Render from saved results so a later grade edit is visible on download."""
+    from generate_report import generate_report
+    from app.services.measurements import saved_measurement_metadata
+
+    pdf = BytesIO()
+    metadata = saved_measurement_metadata(scan.output_path)
+    generate_report(**scan_report_inputs(scan, scan.tissue_result), clinician_report=True,
+                    measurement_mode=metadata["measurement_mode"],
+                    measurement_status=metadata.get("measurement_status"), destination=pdf)
+    return pdf.getvalue()
+
+
+def scan_report_inputs(scan, tissue_result):
     measurements = scan.measurements
-    return generate_scan_report(
+    return dict(
         scan_id=scan.id,
         patient_name=scan.patient.name,
         patient_code=scan.patient.patient_code,
@@ -74,6 +92,12 @@ def rebuild_report_with_tissue(scan, tissue_result) -> bool:
         # tissue analysis does not quietly regain size-dependent notes that the
         # original correctly withheld.
         scale_calibrated=scan.scale_cm_per_unit is not None,
+        wagner={
+            "estimated_grade": scan.wagner_estimated_grade,
+            "estimate_model": scan.wagner_estimate_model,
+            "necrosis_eschar_percent": scan.wagner_necrosis_eschar_percent,
+            "reviewed_grade": scan.wagner_reviewed_grade,
+        } if scan.wagner_estimate_model or scan.wagner_reviewed_at else None,
         tissue={
             "fibrin_percent": tissue_result.fibrin_percent,
             "granulation_percent": tissue_result.granulation_percent,
@@ -89,5 +113,5 @@ def rebuild_report_with_tissue(scan, tissue_result) -> bool:
             "model_checkpoint_filename": tissue_result.model_checkpoint_filename,
             "model_checkpoint_sha256": tissue_result.model_checkpoint_sha256,
             "model_contract_version": tissue_result.model_contract_version,
-        },
+        } if tissue_result else None,
     )

@@ -307,7 +307,7 @@ def get_recommendation(surface_area, volume, max_depth, scale_calibrated=True,
 
 
 def write_patient_report(destination, *, patient_name, assessment_date, measurements,
-                         scale_calibrated, measurement_status=None):
+                         scale_calibrated, measurement_status=None, wagner_grade=None):
     """Write the English and Tagalog patient summary to a path or binary stream."""
     body = ParagraphStyle("PatientBody", fontSize=12, leading=17, spaceAfter=10,
                           textColor=colors.HexColor("#24354A"))
@@ -367,6 +367,9 @@ def write_patient_report(destination, *, patient_name, assessment_date, measurem
     else:
         story.append(bilingual("Size estimates are unavailable for this scan.",
                                "Walang maipakitang tinatayang sukat ng sugat para sa scan na ito."))
+    if wagner_grade is not None:
+        story.append(bilingual(f"Wagner grade recorded by your doctor: {wagner_grade}",
+                               "Antas ng Wagner na itinala ng iyong doktor."))
     story.extend([
         bilingual("Talk with your care team", "Kausapin ang iyong doktor o nars", heading,
                   translation_size=12),
@@ -385,15 +388,16 @@ def generate_report(scan_id, patient_name, patient_code, video_filename,
                     render_iteration=15000, tissue=None, scale_calibrated=True,
                     measurement_mode='geometry', pdf_filename='report.pdf',
                     clinician_report=False, assessment_date=None, wound_label=None,
-                    wound_location=None, measurement_status=None):
+                    wound_location=None, measurement_status=None, wagner=None, destination=None):
 
     # build the full pdf report for a scan and save it to the output folder
-    pdf_path = os.path.join(output_dir, pdf_filename)
+    pdf_path = destination if destination is not None else os.path.join(output_dir, pdf_filename)
     if not clinician_report:
         write_patient_report(
             pdf_path, patient_name=patient_name, assessment_date=assessment_date,
             measurements=measurements, scale_calibrated=scale_calibrated,
             measurement_status=measurement_status,
+            wagner_grade=wagner.get("reviewed_grade") if wagner else None,
         )
         return pdf_path
 
@@ -547,6 +551,28 @@ def generate_report(scan_id, patient_name, patient_code, video_filename,
     # Empty unless the scan has been through tissue analysis, which is a
     # separate user-triggered step after the pipeline finishes.
     story.extend(tissue_flowables(tissue, clinician_report=clinician_report))
+    if wagner is not None:
+        section_title("Wagner classification")
+        estimate = wagner.get("estimated_grade")
+        reviewed = wagner.get("reviewed_grade")
+        estimate_text = f"Grade {estimate}" if estimate is not None else (
+            "No estimate available" if wagner.get("estimate_model") else "Not generated"
+        )
+        reviewed_text = f"Grade {reviewed}" if reviewed is not None else "Not assessed"
+        story.append(Paragraph(f"<b>Photo-based estimate:</b> {estimate_text}", styles["Normal"]))
+        if wagner.get("estimate_model"):
+            necrosis = wagner.get("necrosis_eschar_percent")
+            if necrosis is None:
+                finding = "Unavailable"
+            elif necrosis == 0:
+                finding = "Not detected"
+            else:
+                amount = "&lt;0.1" if necrosis < 0.1 else f"{necrosis:.1f}"
+                finding = f"Detected ({amount}% of estimated wound area)"
+            story.append(Paragraph(f"<b>Model-detected necrosis/eschar:</b> {finding}", styles["Normal"]))
+        story.append(Paragraph(f"<b>Clinician-recorded Wagner grade:</b> {reviewed_text}", styles["Normal"]))
+        story.append(Paragraph("The photo-based estimate is experimental and requires clinician review.",
+                               styles["Normal"]))
 
     # ── RENDER IMAGES ────────────────────────────────────────────────
     renders_base = os.path.join(output_dir, "train")
