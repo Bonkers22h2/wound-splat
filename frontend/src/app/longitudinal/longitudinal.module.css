@@ -13,14 +13,14 @@
 }
 .contextSelectors { grid-column: 1 / -1; width: 100%; }
 .contextScan { display: grid; gap: 5px; min-width: 0; }
-.contextScan > strong { color: #0F172A; font-size: 14px; }
-.contextScan > span:not(.contextKicker):not(.contextCalibration) { color: #64748B; font-size: 12px; }
-.contextKicker { color: #64748B; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-.contextCalibration { justify-self: start; padding: 3px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; }
+.contextScan > strong { color: #0F172A; font-size: 1rem; }
+.contextScan > span:not(.contextKicker):not(.contextCalibration) { color: #475569; font-size: .9375rem; }
+.contextKicker { color: #475569; font-size: .9375rem; font-weight: 700; }
+.contextCalibration { justify-self: start; padding: 3px 8px; border-radius: 999px; font-size: .875rem; font-weight: 700; }
 .contextCalibration.calibrated { background: #DCFCE7; color: #166534; }
 .contextCalibration.uncalibrated { background: #F1F5F9; color: #475569; }
-.contextInterval { display: grid; justify-items: center; gap: 4px; color: #0F766E; font-size: 13px; font-weight: 700; text-align: center; }
-.contextInterval > span + span { color: #64748B; font-size: 10px; font-weight: 400; }
+.contextInterval { display: grid; justify-items: center; gap: 4px; color: #0F766E; font-size: 1rem; font-weight: 700; text-align: center; }
+.contextInterval > span + span { color: #475569; font-size: .9375rem; font-weight: 400; }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .patientSelect { display: grid; gap: 5px; font-size: 11px; color: #475569; }
 .patientSelect select { max-width: 280px; }
