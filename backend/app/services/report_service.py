@@ -95,6 +95,7 @@ def scan_report_inputs(scan, tissue_result):
         wagner={
             "estimated_grade": scan.wagner_estimated_grade,
             "estimate_model": scan.wagner_estimate_model,
+            "necrosis_eschar_percent": scan.wagner_necrosis_eschar_percent,
             "reviewed_grade": scan.wagner_reviewed_grade,
         } if scan.wagner_estimate_model or scan.wagner_reviewed_at else None,
         tissue={

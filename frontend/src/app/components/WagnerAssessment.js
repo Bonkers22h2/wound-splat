@@ -59,6 +59,7 @@ export default function WagnerAssessment({ scanId }) {
   }
 
   const estimated = assessment?.estimated_grade
+  const necrosis = assessment?.necrosis_eschar_percent
   const recorded = assessment?.reviewed_grade
   const savedSelection = recorded == null ? '' : String(recorded)
 
@@ -73,11 +74,18 @@ export default function WagnerAssessment({ scanId }) {
             <div><span>Photo-based estimate</span>
               <strong>{estimated == null ? (assessment.estimate_model ? 'No estimate available' : 'Not generated') : `Grade ${estimated}`}</strong>
             </div>
+            {assessment.estimate_model && (
+              <div>
+                <span>Model-detected necrosis/eschar</span>
+                <strong>{necrosis == null ? 'Unavailable' : necrosis === 0 ? 'Not detected'
+                  : `Detected (${necrosis < 0.1 ? '<0.1' : necrosis.toFixed(1)}% of estimated wound area)`}</strong>
+              </div>
+            )}
             <div><span>Clinician-recorded grade</span>
               <strong>{recorded == null ? 'Not assessed' : `Grade ${recorded}`}</strong>
             </div>
           </div>
-          <p className="helper">The experimental model estimates Grades 1–4 from a scan photo. Use your clinical findings to select the recorded grade.</p>
+          <p className="helper">The experimental model estimates Grades 1–4. A necrosis/eschar finding does not confirm gangrene. Use your clinical findings to select the recorded grade.</p>
           <div className={styles.actions}>
             {assessment.can_estimate ? (
               <button className="btn btn-secondary" type="button" onClick={() => update('estimate')} disabled={Boolean(busy)}>

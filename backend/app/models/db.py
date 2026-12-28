@@ -79,6 +79,7 @@ class Scan(Base):
     wagner_estimated_grade = Column(Integer, nullable=True)
     wagner_estimate_model = Column(String, nullable=True)
     wagner_estimate_frame = Column(String, nullable=True)
+    wagner_necrosis_eschar_percent = Column(Float, nullable=True)
     wagner_reviewed_grade = Column(Integer, nullable=True)
     wagner_reviewed_at = Column(DateTime, nullable=True)
     wagner_reviewed_by = Column(String, ForeignKey("doctors.id"), nullable=True)

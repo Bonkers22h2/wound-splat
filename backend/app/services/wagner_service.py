@@ -1,6 +1,7 @@
 """Run the optional Wagner estimator in the existing tissue environment."""
 
 import json
+from math import isfinite
 import os
 from pathlib import Path
 import subprocess
@@ -31,8 +32,13 @@ def estimate(frame):
     if not isinstance(payload, dict):
         raise ValueError("Unexpected Wagner model output.")
     grade, model = payload["grade"], payload["model"]
+    necrosis = payload["necrosis_eschar_percent"]
     if grade is not None and (type(grade) is not int or not 1 <= grade <= 4):
         raise ValueError("Unexpected estimated Wagner grade.")
     if not isinstance(model, str) or not model or len(model) > 100:
         raise ValueError("Missing Wagner model identifier.")
-    return grade, model
+    if necrosis is not None and (
+        type(necrosis) not in (int, float) or not 0 <= necrosis <= 100 or not isfinite(necrosis)
+    ):
+        raise ValueError("Invalid Wagner necrosis/eschar percentage.")
+    return grade, model, necrosis

@@ -12,8 +12,11 @@ model finds too little wound tissue. It does not assess hidden infection or
 establish a clinical grade. The clinician uses their own findings and may
 leave the grade unassessed.
 
-The **clinician PDF** shows the estimate and the recorded grade as separate
-fields. The **bilingual patient PDF** shows the recorded grade once available.
+The scan review and **clinician PDF** show the model's necrosis/eschar finding
+beside the estimate, as a percentage of the estimated wound area when detected.
+This finding does not change either Wagner grade. Regenerate an older estimate
+to fill in a missing tissue finding. The **bilingual patient PDF** shows the
+recorded grade once available.
 Download again to see subsequent edits. Existing scans start with no estimate
 and no recorded grade.
 
@@ -26,7 +29,7 @@ back it up, then run the migration from the `backend` directory:
 .\venv\Scripts\python.exe -m alembic upgrade head
 ```
 
-Revision: `fe8ad517a734`. The model is optional. Clinicians can record a grade
+Revision: `5a0c19e46cb2`. The model is optional. Clinicians can record a grade
 with no model installed. The default local checkpoint locations are:
 
 | Setting | Default relative to the project root |

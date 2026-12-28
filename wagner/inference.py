@@ -66,7 +66,7 @@ def predict(image_path, checkpoint, tissue_checkpoint):
     mask = tissue_model(inputs).argmax(dim=1)[0].numpy()
     percentages = tissue_percentages(mask, num_classes=5)
     if percentages is None:
-        return {"grade": None, "model": MODEL_ID}
+        return {"grade": None, "model": MODEL_ID, "necrosis_eschar_percent": None}
 
     features_model = build_model(pretrained=False).features.eval()
     features_model.load_state_dict(bundle["photo_backbone"])
@@ -81,7 +81,11 @@ def predict(image_path, checkpoint, tissue_checkpoint):
     logits = head((features - bundle["mean"]) / bundle["scale"])
     if not torch.isfinite(logits).all():
         raise ValueError("Wagner model returned invalid scores.")
-    return {"grade": GRADES[logits.argmax().item()], "model": MODEL_ID}
+    return {
+        "grade": GRADES[logits.argmax().item()],
+        "model": MODEL_ID,
+        "necrosis_eschar_percent": percentages["necrosis_eschar"],
+    }
 
 
 def main():

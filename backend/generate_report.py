@@ -560,6 +560,16 @@ def generate_report(scan_id, patient_name, patient_code, video_filename,
         )
         reviewed_text = f"Grade {reviewed}" if reviewed is not None else "Not assessed"
         story.append(Paragraph(f"<b>Photo-based estimate:</b> {estimate_text}", styles["Normal"]))
+        if wagner.get("estimate_model"):
+            necrosis = wagner.get("necrosis_eschar_percent")
+            if necrosis is None:
+                finding = "Unavailable"
+            elif necrosis == 0:
+                finding = "Not detected"
+            else:
+                amount = "&lt;0.1" if necrosis < 0.1 else f"{necrosis:.1f}"
+                finding = f"Detected ({amount}% of estimated wound area)"
+            story.append(Paragraph(f"<b>Model-detected necrosis/eschar:</b> {finding}", styles["Normal"]))
         story.append(Paragraph(f"<b>Clinician-recorded Wagner grade:</b> {reviewed_text}", styles["Normal"]))
         story.append(Paragraph("The photo-based estimate is experimental and requires clinician review.",
                                styles["Normal"]))

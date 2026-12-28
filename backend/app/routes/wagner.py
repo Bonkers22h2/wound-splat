@@ -29,6 +29,7 @@ def result(scan):
         "estimated_grade": scan.wagner_estimated_grade,
         "estimate_model": scan.wagner_estimate_model,
         "estimate_frame": scan.wagner_estimate_frame,
+        "necrosis_eschar_percent": scan.wagner_necrosis_eschar_percent,
         "reviewed_grade": scan.wagner_reviewed_grade,
         "reviewed_at": scan.wagner_reviewed_at,
         "can_estimate": estimate_available(),
@@ -60,12 +61,13 @@ def generate_estimate(scan: Scan = Depends(require_scan), db: Session = Depends(
     # fields keeps a doctor's concurrent grade independent of the model run.
     db.rollback()
     try:
-        grade, model = estimate(frame)
+        grade, model, necrosis = estimate(frame)
     except (OSError, SubprocessError, KeyError, ValueError) as exc:
         raise HTTPException(status_code=503, detail="Could not generate a Wagner estimate.") from exc
     scan.wagner_estimated_grade = grade
     scan.wagner_estimate_model = model
     scan.wagner_estimate_frame = frame.name
+    scan.wagner_necrosis_eschar_percent = necrosis
     db.commit()
     db.refresh(scan)
     return result(scan)
